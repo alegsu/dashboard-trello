@@ -76,6 +76,11 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
   const [announcements, setAnnouncements] = useState([]);
   const [newAnnouncement, setNewAnnouncement] = useState('');
 
+  // Auto-Archive FATTO
+  const [autoArchiveDays, setAutoArchiveDays] = useState('7');
+  const [archivingNow, setArchivingNow] = useState(false);
+  const [archiveSuccessMsg, setArchiveSuccessMsg] = useState('');
+
   // Archive
   const [archive, setArchive] = useState({ boards: [], lists: [], cards: [], projects: [] });
 
@@ -87,6 +92,7 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
       if (data.SMTP_PASS) setSmtpPass(data.SMTP_PASS);
       if (data.BASE_URL) setBaseUrl(data.BASE_URL);
       if (data.AGENT_API_KEY) setAgentApiKey(data.AGENT_API_KEY);
+      if (data.AUTO_ARCHIVE_DAYS) setAutoArchiveDays(data.AUTO_ARCHIVE_DAYS);
       
       if (data.ANNOUNCEMENTS) {
         try {
@@ -294,6 +300,49 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
     window.location.reload();
   };
 
+
+  const handleSaveAutoArchiveDays = async () => {
+    try {
+      const days = parseInt(autoArchiveDays, 10);
+      if (isNaN(days) || days < 1) {
+        alert('Inserisci un numero valido di giorni (minimo 1).');
+        return;
+      }
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ AUTO_ARCHIVE_DAYS: days.toString() })
+      });
+      setArchiveSuccessMsg(`✅ Impostazione salvata: archiviazione automatica dopo ${days} giorni.`);
+      setTimeout(() => setArchiveSuccessMsg(''), 4000);
+    } catch (e) {
+      alert('Errore nel salvataggio');
+    }
+  };
+
+  const handleRunArchiveNow = async () => {
+    try {
+      setArchivingNow(true);
+      setArchiveSuccessMsg('');
+      const res = await fetch('/api/cron/auto-archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: parseInt(autoArchiveDays, 10) || 7 })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setArchiveSuccessMsg(`🧹 Archiviazione completata: ${data.count} schede archiviate con successo!`);
+        if (onRefresh) onRefresh();
+      } else {
+        alert(data.error || 'Errore durante archiviazione');
+      }
+    } catch (e) {
+      alert('Errore durante archiviazione manuale');
+    } finally {
+      setArchivingNow(false);
+      setTimeout(() => setArchiveSuccessMsg(''), 6000);
+    }
+  };
 
   return (
     <div className={styles.container}>
@@ -681,6 +730,58 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
             </button>
           </div>
         </div>
+
+        {/* Archiviazione Automatica FATTO */}
+        {effectiveCurrentUser?.role === 'admin' && (
+          <div className={styles.card}>
+            <h3>🗄️ Archiviazione Automatica FATTO</h3>
+            <p className={styles.subtitle}>
+              Le schede nella colonna <strong>FATTO</strong> vengono archiviate automaticamente dopo questo numero di giorni per mantenere le bacheche snelle e veloci.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Archivia dopo:</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  value={autoArchiveDays}
+                  onChange={e => setAutoArchiveDays(e.target.value)}
+                  style={{ width: '70px', padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', textAlign: 'center' }}
+                />
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>giorni</span>
+                <button
+                  onClick={handleSaveAutoArchiveDays}
+                  style={{ marginLeft: 'auto', background: 'var(--accent-primary)', color: 'white', border: 'none', padding: '0.35rem 0.8rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
+                >
+                  Salva Giorni
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', paddingTop: '0.4rem', borderTop: '1px solid var(--border-color)' }}>
+                <button
+                  onClick={handleRunArchiveNow}
+                  disabled={archivingNow}
+                  style={{ flex: 1, background: 'var(--bg-glass)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', padding: '0.5rem 0.8rem', borderRadius: '6px', cursor: archivingNow ? 'not-allowed' : 'pointer', fontSize: '0.8rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                >
+                  {archivingNow ? 'Archiviazione in corso...' : '🧹 Archivia Adesso'}
+                </button>
+                <button
+                  onClick={() => setView && setView('archive')}
+                  style={{ background: 'transparent', border: '1px solid var(--status-success)', color: 'var(--status-success)', padding: '0.5rem 0.8rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 'bold' }}
+                >
+                  Visualizza Archivio
+                </button>
+              </div>
+
+              {archiveSuccessMsg && (
+                <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid var(--status-success)', color: 'var(--status-success)', padding: '0.5rem 0.8rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: '500' }}>
+                  {archiveSuccessMsg}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Generatore di Template Operativi */}
         <div className={styles.card}>

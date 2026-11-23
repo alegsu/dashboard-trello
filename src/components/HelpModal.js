@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.54.0 — Ripristino & Potenziamento Archiviazione Automatica Colonna FATTO</h4>
+                <ul style={noteUlStyle}>
+                  <li>🗄️ <strong>Archiviazione Automatica Riattivata:</strong> Ripristinato e blindato il sistema di pulizia automatica per le schede spostate nella colonna &quot;FATTO&quot; o &quot;Completato&quot;. Ora gira regolarmente sia tramite Cron notturno sia al caricamento periodico della piattaforma.</li>
+                  <li>⚙️ <strong>Soglia Giorni Configurabile nelle Impostazioni:</strong> Nel pannello Impostazioni &gt; <em>Archiviazione Automatica FATTO</em> è ora possibile impostare liberamente dopo quanti giorni archiviare i task completati (es. 7 giorni o a piacimento).</li>
+                  <li>🧹 <strong>Pulsante &quot;Archivia Adesso&quot; Manuale:</strong> Aggiunto un pulsante con un click per eseguire immediatamente l&apos;archiviazione di tutti i vecchi task accumulati nella colonna FATTO con notifica di conferma del numero di schede archiviate.</li>
+                  <li>🛡️ <strong>Triplo Meccanismo di Esecuzione (Zero Schede Bloccate):</strong> L&apos;archiviazione gira: 1) Con il Cron automatico Vercel alle 02:00; 2) Durante il Daily Recap mattutino; 3) All&apos;accesso in Dashboard (throttled). Nessuna scheda rimarrà più bloccata in bacheca.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.53.0 — Assistente Nautico Barche AI su WhatsApp (Test Parallelo)</h4>
                 <ul style={noteUlStyle}>
                   <li>🚤 <strong>Nuovo Tab Riservato &quot;Barche AI&quot; per Alessandro:</strong> Ambiente di test e demo completamente isolato dal flusso Kanban/CRM quotidiano. Visibile esclusivamente all&apos;utente Alessandro per mostrare al cliente il potenziale dell&apos;AI nautica via WhatsApp!</li>

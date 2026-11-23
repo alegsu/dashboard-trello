@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import nodemailer from 'nodemailer';
 import OpenAI from 'openai';
+import { runAutoArchive } from '@/utils/autoArchive';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -64,6 +65,13 @@ export async function GET(request) {
       }
     } catch(e) {
       console.error("Errore durante l'auto-sync di Google Sheets:", e);
+    }
+
+    // 0.b Auto-archiviazione schede "FATTO" ferme da più di X giorni
+    try {
+      await runAutoArchive();
+    } catch(e) {
+      console.error("Errore durante l'auto-archiviazione in daily-recap:", e);
     }
 
     // 2. Recupero Utenti e Schede Assegnate da fare

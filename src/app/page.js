@@ -1,10 +1,23 @@
 import { prisma } from '@/utils/prisma';
 import DashboardClient from '@/components/DashboardClient';
+import { runAutoArchive } from '@/utils/autoArchive';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Home() {
+  // Archiviazione automatica passiva (eseguita al massimo una volta ogni 6 ore)
+  try {
+    const lastRunSetting = await prisma.systemSetting.findUnique({
+      where: { key: 'LAST_AUTO_ARCHIVE_RUN' }
+    });
+    const lastRun = lastRunSetting?.value ? new Date(lastRunSetting.value).getTime() : 0;
+    if (!lastRun || (Date.now() - lastRun > 6 * 3600 * 1000)) {
+      await runAutoArchive();
+    }
+  } catch (e) {
+    console.error('Passive auto-archive check error:', e);
+  }
   const users = await prisma.user.findMany({ 
     orderBy: { name: 'asc' },
     include: {
