@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.58.0 — Integrazione ShinyUp LWA (Analisi Web Opportunità) nel CRM</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔬 <strong>Nuovo Tool &quot;Analisi Web (LWA)&quot; integrato in Commerciale:</strong> Tutto il motore di analisi siti di ShinyUp LWA ora gira nativamente dentro GestionAle, con salvataggio permanente nel database e storico consultabile dal team commerciale!</li>
+                  <li>⚡ <strong>Analisi Istantanea Singolo Sito per i Commerciali:</strong> Incolla qualsiasi URL nella barra in alto per ottenere in pochi secondi il dossier completo sui <strong>4 pilastri commerciali</strong> (<em>1. Normativa GDPR/Cookie/P.IVA/SSL</em>, <em>2. CMS &amp; Stack</em>, <em>3. Responsive Mobile</em>, <em>4. Aggiornamento/Copyright/Sitemap</em>), contatti/social estratti, <strong>WHOIS/Hosting/OS</strong> e le <strong>💡 Leve Commerciali</strong> pronte per la chiamata!</li>
+                  <li>🗺️ <strong>Ricerca Massiva Google Places (Regione / Città / CAP):</strong> Scopri e analizza decine di aziende per tipologia e territorio con avanzamento live, arricchimento 2° livello (WHOIS + Registro Imprese) ed export Excel (<code>.xlsx</code>).</li>
+                  <li>✅ <strong>Spunta Diretta → Passaggio Automatico in Opportunità:</strong> Spunta qualsiasi sito singolo (o più siti in blocco) per trasferirli subito nella sezione <em>🎯 Opportunità</em> con mappatura automatica di flag (<em>Sito vecchio, Non a norma GDPR, No HTTPS, No Social, No ADV</em>), servizi da proporre, priorità, contatti e dossier leve commerciali!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.57.0 — Nuova Sezione &quot;🎯 Opportunità&quot; nel Tab Commerciale CRM</h4>
                 <ul style={noteUlStyle}>
                   <li>🎯 <strong>Radar Opportunità Commerciali:</strong> Nuovo sotto-tab dedicato in <em>🤝 Commerciale &gt; 🎯 Opportunità</em> per raccogliere tutte le potenziali aziende/attività da contattare prima che entrino in trattativa.</li>

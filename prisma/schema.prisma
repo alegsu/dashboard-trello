@@ -385,6 +385,60 @@ model Opportunity {
   updatedAt       DateTime @updatedAt
 }
 
+model LwaCampaign {
+  id            String    @id @default(cuid())
+  category      String
+  region        String    @default("")
+  caps          String    @default("")
+  totalFound    Int       @default(0)
+  totalAnalyzed Int       @default(0)
+  status        String    @default("DONE") // RUNNING, DONE, ERROR
+  createdById   String?
+  leads         LwaLead[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model LwaLead {
+  id                 String       @id @default(cuid())
+  campaignId         String?
+  campaign           LwaCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  placeId            String?
+  name               String
+  category           String       @default("")
+  address            String       @default("")
+  cap                String       @default("")
+  city               String       @default("")
+  province           String       @default("")
+  region             String       @default("")
+  phone              String       @default("")
+  website            String       @default("")
+  googleMapsUrl      String       @default("")
+  rating             Float?
+  ratingCount        Int?
+  analyzed           Boolean      @default(false)
+  reachable          Boolean      @default(false)
+  httpStatus         Int?
+  loadTimeMs         Int?
+  opportunityScore   Int          @default(0)
+  opportunityLabel   String       @default("Da analizzare")
+  normativaGrade     String       @default("nd")
+  normativaScore     Int          @default(0)
+  cmsGrade           String       @default("nd")
+  cmsSummary         String       @default("")
+  responsiveGrade    String       @default("nd")
+  responsiveScore    Int          @default(0)
+  aggiornamentoGrade String       @default("nd")
+  aggiornamentoScore Int          @default(0)
+  auditJson          String?      @db.Text
+  level2Json         String?      @db.Text
+  opportunityId      String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([campaignId])
+}
+
 model BoatSheet {
   id            String   @id @default(cuid())
   title         String   // es. "Beneteau Oceanis 51.1"

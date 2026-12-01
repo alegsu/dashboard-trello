@@ -1,0 +1,1206 @@
+import tls from 'tls';
+import net from 'net';
+import dns from 'dns/promises';
+
+const BROWSER_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8'
+};
+
+const PRIVACY_RE = /(privacy[\s\-_]*policy|informativa[\s\-_]*privacy|tutela[\s\-_]*privacy|trattamento[\s\-_]*dati|gdpr|privacy)/i;
+const COOKIE_POLICY_RE = /(cookie[\s\-_]*policy|informativa[\s\-_]*cookie|gestione[\s\-_]*cookie|cookies)/i;
+const PIVA_RE = /(p\.?\s*iva|partita\s+iva|c\.?\s*f\.?|codice\s+fiscale|rea\s+[a-z]{2}[\s\-]*\d+)/i;
+const PIVA_NUMBER_RE = /\b(?:IT)?\d{11}\b/i;
+const PEC_RE = /[a-z0-9._%+\-]+@(?:pec|legalmail|postecert|arubapec|cert)[a-z0-9.\-]*\.[a-z]{2,}/i;
+const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
+const COPYRIGHT_YEAR_RE = /(?:©|&copy;|copyright|\(c\))\s*(?:20\d{2}\s*[-–/]\s*)?(20\d{2})/gi;
+const FOOTER_YEAR_RE = /\b(20[0-3]\d)\b/g;
+const TIME_DATE_RE = /\b(20[1-3]\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/;
+const SITEMAP_YEAR_RE = /<lastmod>\s*(20\d{2})-/gi;
+const WP_VERSION_RE = /WordPress\s*([\d.]+)/i;
+const JQUERY_VER_RE = /jquery[.\-/]v?(\d+)\.(\d+)/i;
+const JQUERY_OLD_RE = /jquery[.\-/]v?(1|2)\.\d+/i;
+
+const CMP_SIGNATURES = {
+  Iubenda: ['iubenda.com', 'iubenda_cs', '_iub'],
+  Cookiebot: ['cookiebot.com', 'cybotcookiebot'],
+  Complianz: ['complianz', 'cmplz-'],
+  CookieYes: ['cookieyes.com', 'cky-'],
+  OneTrust: ['onetrust.com', 'optanon'],
+  Usercentrics: ['usercentrics.eu', 'uc-cmp'],
+  CookieNotice: ['cookie-notice', 'cn-accept-cookie'],
+  'Borlabs Cookie': ['borlabs-cookie'],
+  Didomi: ['didomi.io'],
+  Quantcast: ['quantcast.mgr.consensu.org'],
+  'Generico / Custom Banner': [
+    'cookie-banner',
+    'cookiebanner',
+    'cookie_consent',
+    'cookieconsent',
+    'gdpr-cookie',
+    'accetta tutti i cookie',
+    'accetta cookie'
+  ]
+};
+
+const IGNORED_EMAIL_DOMAINS = [
+  'example.com',
+  'sentry.io',
+  'wixpress.com',
+  'w3.org',
+  'schema.org',
+  'googleapis.com',
+  'googleusercontent.com'
+];
+const IGNORED_EMAIL_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.css', '.js'];
+
+const SOCIAL_DOMAINS = {
+  facebook: ['facebook.com', 'fb.com'],
+  instagram: ['instagram.com'],
+  linkedin: ['linkedin.com'],
+  youtube: ['youtube.com', 'youtu.be'],
+  tiktok: ['tiktok.com'],
+  x: ['twitter.com', 'x.com'],
+  whatsapp: ['wa.me', 'api.whatsapp.com'],
+  linktree: ['linktr.ee']
+};
+
+export function normalizeUrl(url) {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (!/^https?:\/\//i.test(clean)) return `https://${clean}`;
+  return clean;
+}
+
+export function extractRegistrableDomain(urlOrDomain) {
+  const raw = String(urlOrDomain || '').trim().toLowerCase();
+  if (!raw) return '';
+  let host = '';
+  try {
+    host = raw.includes('://') ? new URL(raw).hostname : raw.split('/')[0].split(':')[0];
+  } catch {
+    host = raw.split('/')[0].split(':')[0];
+  }
+  host = host.replace(/^\.+|\.+$/g, '');
+  if (host.startsWith('www.')) host = host.slice(4);
+  return host;
+}
+
+export function detectSocialPlatform(url) {
+  if (!url) return null;
+  try {
+    const candidate = String(url).trim();
+    const parsed = new URL(candidate.includes('://') ? candidate : `https://${candidate}`);
+    const host = parsed.hostname.toLowerCase();
+    for (const [platform, domains] of Object.entries(SOCIAL_DOMAINS)) {
+      if (domains.some(d => host === d || host.endsWith(`.${d}`))) {
+        return platform;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function stripTags(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&copy;/gi, '©')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractAnchorTags(html) {
+  const results = [];
+  const re = /<a\b([^>]*?)>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const attrs = m[1] || '';
+    const hrefMatch = attrs.match(/href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hrefMatch) continue;
+    const href = (hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '').trim();
+    const text = stripTags(m[2] || '');
+    results.push({ href, text });
+  }
+  return results;
+}
+
+function extractMetaContent(html, metaName) {
+  const re = new RegExp(`<meta\\b[^>]*\\bname\\s*=\\s*["']?${metaName}["']?[^>]*>`, 'i');
+  const m = html.match(re);
+  if (!m) return null;
+  const contentMatch = m[0].match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  return contentMatch ? (contentMatch[1] ?? contentMatch[2] ?? contentMatch[3] ?? '').trim() : '';
+}
+
+function extractFooterText(html, fullText) {
+  const m = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
+  if (m) return stripTags(m[1]);
+  return fullText.slice(-4000);
+}
+
+function extractTitle(html) {
+  const m = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  return m ? stripTags(m[1]).slice(0, 120) : '';
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function checkSslExpiry(hostname) {
+  return new Promise((resolve) => {
+    if (!hostname) return resolve({});
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      resolve(val);
+    };
+    try {
+      const socket = tls.connect(
+        { host: hostname, port: 443, servername: hostname, timeout: 4500, rejectUnauthorized: true },
+        () => {
+          try {
+            const cert = socket.getPeerCertificate();
+            socket.end();
+            if (cert && cert.valid_to) {
+              const expDate = new Date(cert.valid_to);
+              const daysLeft = Math.floor((expDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+              finish({
+                ssl_valid: daysLeft > 0,
+                ssl_days_left: daysLeft,
+                ssl_expires: expDate.toISOString().slice(0, 10)
+              });
+              return;
+            }
+            finish({ ssl_valid: true, ssl_days_left: null, ssl_expires: null });
+          } catch {
+            finish({ ssl_valid: true, ssl_days_left: null, ssl_expires: null });
+          }
+        }
+      );
+      socket.on('error', () => finish({ ssl_valid: false, ssl_days_left: null, ssl_expires: null }));
+      socket.on('timeout', () => {
+        socket.destroy();
+        finish({});
+      });
+    } catch {
+      finish({});
+    }
+  });
+}
+
+async function fetchSitemapLatestYear(baseUrl) {
+  try {
+    const parsed = new URL(baseUrl);
+    const root = `${parsed.protocol}//${parsed.host}`;
+    for (const p of ['/sitemap.xml', '/sitemap_index.xml']) {
+      try {
+        const resp = await fetchWithTimeout(`${root}${p}`, { headers: BROWSER_HEADERS, redirect: 'follow' }, 3500);
+        if (resp.ok) {
+          const text = await resp.text();
+          if (text.toLowerCase().includes('<lastmod>')) {
+            const years = [];
+            let m;
+            SITEMAP_YEAR_RE.lastIndex = 0;
+            while ((m = SITEMAP_YEAR_RE.exec(text)) !== null) {
+              years.push(parseInt(m[1], 10));
+            }
+            if (years.length) return Math.max(...years);
+          }
+        }
+      } catch {}
+    }
+  } catch {}
+  return null;
+}
+
+// 1. NORMATIVA (GDPR / Italia)
+function analyzeNormativa({ finalUrl, html, anchors, pageText, footerText, sslValid }) {
+  const lowerHtml = html.toLowerCase();
+  const isHttps = finalUrl.toLowerCase().startsWith('https://');
+
+  let hasPrivacy = false;
+  let hasCookiePolicy = false;
+  for (const a of anchors) {
+    const combined = `${a.text} ${a.href}`;
+    if (PRIVACY_RE.test(combined)) hasPrivacy = true;
+    if (COOKIE_POLICY_RE.test(combined)) hasCookiePolicy = true;
+  }
+  if (!hasPrivacy && lowerHtml.includes('iubenda.com/privacy-policy')) hasPrivacy = true;
+  if (!hasCookiePolicy && lowerHtml.includes('iubenda.com/privacy-policy')) hasCookiePolicy = true;
+
+  const detectedCmp = [];
+  for (const [name, sigs] of Object.entries(CMP_SIGNATURES)) {
+    if (sigs.some(s => lowerHtml.includes(s.toLowerCase()))) {
+      detectedCmp.push(name);
+    }
+  }
+  const hasCookieBanner = detectedCmp.length > 0;
+
+  const hasPivaLabel = PIVA_RE.test(footerText) || PIVA_RE.test(pageText);
+  const hasPivaDigits = PIVA_NUMBER_RE.test(footerText) || PIVA_NUMBER_RE.test(pageText);
+  const hasPiva = (hasPivaLabel && hasPivaDigits) || (PIVA_RE.test(footerText) && /\d{8,11}/.test(footerText));
+  const hasPec = PEC_RE.test(pageText);
+
+  let score = 0;
+  const issues = [];
+
+  if (isHttps && sslValid !== false) score += 25;
+  else issues.push('Sito non in HTTPS o certificato SSL non valido');
+
+  if (hasPrivacy) score += 25;
+  else issues.push('Link Privacy Policy assente o non rilevato');
+
+  if (hasCookieBanner) score += 25;
+  else issues.push('Cookie Banner (CMP) non rilevato');
+
+  if (hasCookiePolicy) score += 10;
+  else issues.push('Cookie Policy dedicata assente');
+
+  if (hasPiva) score += 15;
+  else issues.push('Partita IVA / dati societari obbligatori assenti nel footer');
+
+  let grade = 'rosso';
+  let summary = `Non conforme (${issues.length} mancanze gravi)`;
+  if (score >= 80) {
+    grade = 'verde';
+    summary = 'Conforme sui controlli principali';
+  } else if (score >= 45) {
+    grade = 'giallo';
+    summary = `Parziale (${issues.length} criticità rilevate)`;
+  }
+
+  return {
+    grade,
+    score,
+    summary,
+    issues,
+    details: {
+      https: isHttps,
+      ssl_valid: sslValid ?? null,
+      privacy_policy: hasPrivacy,
+      cookie_policy: hasCookiePolicy,
+      cookie_banner: hasCookieBanner,
+      detected_cmp: detectedCmp,
+      partita_iva_footer: hasPiva,
+      pec_presente: hasPec
+    }
+  };
+}
+
+// 2. CMS & TECH STACK
+function analyzeCms({ html, headers }) {
+  const lowerHtml = html.toLowerCase();
+  const lowerHeaders = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    lowerHeaders[k.toLowerCase()] = String(v || '').toLowerCase();
+  }
+
+  const metaGenerator = extractMetaContent(html, 'generator') || '';
+  const lowerGen = metaGenerator.toLowerCase();
+
+  let detectedCms = 'Custom / Sconosciuto';
+  const builders = [];
+  const technologies = [];
+  let cmsVersion = '';
+
+  if (lowerHtml.includes('wp-content/') || lowerHtml.includes('wp-includes/') || lowerGen.includes('wordpress')) {
+    detectedCms = 'WordPress';
+    const m = metaGenerator.match(WP_VERSION_RE);
+    if (m) cmsVersion = m[1];
+    if (lowerHtml.includes('elementor')) builders.push('Elementor');
+    if (lowerHtml.includes('et_pb_') || lowerHtml.includes('divi')) builders.push('Divi');
+    if (lowerHtml.includes('wpbakery') || lowerHtml.includes('js_composer')) builders.push('WPBakery');
+    if (lowerHtml.includes('woocommerce')) technologies.push('WooCommerce');
+  } else if (lowerHtml.includes('cdn.shopify.com') || lowerGen.includes('shopify') || 'x-shopify-stage' in lowerHeaders) {
+    detectedCms = 'Shopify';
+  } else if (lowerHtml.includes('wixstatic.com') || lowerGen.includes('wix.com') || 'x-wix-request-id' in lowerHeaders) {
+    detectedCms = 'Wix';
+  } else if (lowerHtml.includes('squarespace.com') || lowerHtml.includes('static1.squarespace.com')) {
+    detectedCms = 'Squarespace';
+  } else if (lowerHtml.includes('website-files.com') || lowerGen.includes('webflow')) {
+    detectedCms = 'Webflow';
+  } else if (lowerHtml.includes('prestashop') || lowerGen.includes('prestashop')) {
+    detectedCms = 'PrestaShop';
+  } else if (lowerHtml.includes('/media/jui/') || lowerGen.includes('joomla')) {
+    detectedCms = 'Joomla';
+  } else if (lowerHtml.includes('mage/cookies') || lowerHtml.includes('magento')) {
+    detectedCms = 'Magento';
+  } else if (lowerGen.includes('drupal') || lowerHtml.includes('/sites/default/files/')) {
+    detectedCms = 'Drupal';
+  } else if (lowerHtml.includes('jimdo')) {
+    detectedCms = 'Jimdo';
+  } else if (lowerHtml.includes('aruba') && lowerHtml.includes('supersite')) {
+    detectedCms = 'Aruba SuperSite';
+  } else if (lowerHtml.includes('__next') || lowerHtml.includes('/_next/static/')) {
+    detectedCms = 'Next.js (Custom)';
+  } else if (lowerHtml.includes('__nuxt') || lowerHtml.includes('/_nuxt/')) {
+    detectedCms = 'Nuxt.js (Custom)';
+  } else if (lowerHtml.includes('react') && lowerHtml.includes('root')) {
+    detectedCms = 'React / SPA Custom';
+  }
+
+  if (lowerHtml.includes('bootstrap')) technologies.push('Bootstrap');
+  if (lowerHtml.includes('tailwind')) technologies.push('Tailwind CSS');
+  if (lowerHtml.includes('googletagmanager.com') || lowerHtml.includes('gtag(')) technologies.push('Google Analytics / GTM');
+  if (lowerHtml.includes('connect.facebook.net') || lowerHtml.includes('fbq(')) technologies.push('Meta Pixel');
+
+  const jqMatch = lowerHtml.match(JQUERY_VER_RE);
+  const jqueryVersion = jqMatch ? `${jqMatch[1]}.${jqMatch[2]}` : '';
+  if (jqueryVersion) technologies.push(`jQuery ${jqueryVersion}`);
+
+  const issues = [];
+  let grade = 'verde';
+  let score = 85;
+
+  if (['Wix', 'Jimdo', 'Aruba SuperSite', 'Joomla'].includes(detectedCms)) {
+    grade = 'giallo';
+    score = 55;
+    issues.push(`Piattaforma limitata o datata (${detectedCms})`);
+  } else if (detectedCms === 'Custom / Sconosciuto') {
+    grade = 'giallo';
+    score = 65;
+    issues.push('Sito statico o custom senza CMS moderno rilevato');
+  }
+
+  if (jqMatch && parseInt(jqMatch[1], 10) < 3) {
+    issues.push(`jQuery obsoleto rilevato (v${jqueryVersion})`);
+    score = Math.max(30, score - 25);
+    if (grade === 'verde') grade = 'giallo';
+  }
+
+  let summary = detectedCms;
+  if (builders.length) summary = `${detectedCms} (${builders.join(', ')})`;
+  else if (cmsVersion) summary = `${detectedCms} v${cmsVersion}`;
+
+  return {
+    grade,
+    score,
+    summary,
+    issues,
+    details: {
+      detected_cms: detectedCms,
+      cms_version: cmsVersion,
+      builders,
+      technologies,
+      meta_generator: metaGenerator,
+      server: headers?.server || '',
+      powered_by: headers?.['x-powered-by'] || ''
+    }
+  };
+}
+
+// 3. RESPONSIVE / MOBILE
+function analyzeResponsive({ html }) {
+  const vpRaw = extractMetaContent(html, 'viewport');
+  const hasViewport = vpRaw !== null;
+  const vpContent = (vpRaw || '').toLowerCase();
+  const hasDeviceWidth = vpContent.includes('width=device-width');
+
+  const lowerHtml = html.toLowerCase();
+  const hasMediaQueries =
+    lowerHtml.includes('@media') ||
+    lowerHtml.includes('bootstrap') ||
+    lowerHtml.includes('tailwind') ||
+    lowerHtml.includes('elementor') ||
+    lowerHtml.includes('wp-block') ||
+    lowerHtml.includes('responsive') ||
+    lowerHtml.includes('flex-wrap') ||
+    lowerHtml.includes('grid-template');
+
+  const hasFramesetOrTableLayout =
+    lowerHtml.includes('<frameset') || (lowerHtml.match(/<table\b/g)?.length || 0) >= 6;
+
+  let score = 0;
+  const issues = [];
+
+  if (hasViewport && hasDeviceWidth) {
+    score += 65;
+  } else if (hasViewport) {
+    score += 35;
+    issues.push('Meta viewport presente ma privo di width=device-width');
+  } else {
+    issues.push('Meta tag viewport assente (sito probabilmente non responsive su smartphone)');
+  }
+
+  if (hasMediaQueries) {
+    score += 30;
+  } else {
+    issues.push('Nessuna regola CSS o framework responsive rilevato nella pagina');
+  }
+
+  if (hasFramesetOrTableLayout) {
+    score = Math.max(0, score - 25);
+    issues.push('Struttura HTML datata (frameset o layout a tabelle multiple)');
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  const grade = score >= 80 ? 'verde' : score >= 45 ? 'giallo' : 'rosso';
+  const summary =
+    grade === 'verde'
+      ? 'Ottimizzato per mobile (viewport & CSS OK)'
+      : grade === 'giallo'
+        ? `Adattamento mobile parziale (${issues.length} criticità)`
+        : `Non responsive su mobile (${issues.length} problemi gravi)`;
+
+  return {
+    grade,
+    score,
+    summary,
+    issues,
+    details: {
+      method: 'html_mobile_audit',
+      has_viewport: hasViewport,
+      viewport_content: vpContent,
+      has_device_width: hasDeviceWidth,
+      has_media_queries: hasMediaQueries
+    }
+  };
+}
+
+// 4. AGGIORNAMENTO / FRESHNESS
+function analyzeAggiornamento({ finalUrl, html, headers, pageText, footerText, sitemapYear, sslInfo }) {
+  const currentYear = new Date().getUTCFullYear();
+  const lowerHtml = html.toLowerCase();
+
+  // 1. Copyright year
+  const copyrightYears = [];
+  COPYRIGHT_YEAR_RE.lastIndex = 0;
+  let m;
+  while ((m = COPYRIGHT_YEAR_RE.exec(pageText)) !== null) {
+    const yr = parseInt(m[1], 10);
+    if (yr >= 2000 && yr <= currentYear + 1) copyrightYears.push(yr);
+  }
+  if (copyrightYears.length === 0) {
+    FOOTER_YEAR_RE.lastIndex = 0;
+    while ((m = FOOTER_YEAR_RE.exec(footerText)) !== null) {
+      const yr = parseInt(m[1], 10);
+      if (yr >= 2005 && yr <= currentYear + 1) copyrightYears.push(yr);
+    }
+  }
+  const latestCopyrightYear = copyrightYears.length ? Math.max(...copyrightYears) : null;
+
+  // 2. <time> dates
+  const contentYears = [];
+  const timeRe = /<time\b[^>]*>([\s\S]*?)<\/time>/gi;
+  while ((m = timeRe.exec(html)) !== null) {
+    const dtMatch = m[0].match(TIME_DATE_RE);
+    if (dtMatch) {
+      const yr = parseInt(dtMatch[1], 10);
+      if (yr >= 2005 && yr <= currentYear + 1) contentYears.push(yr);
+    }
+  }
+  const latestContentYear = contentYears.length ? Math.max(...contentYears) : null;
+
+  // 3. Last-Modified HTTP header
+  const lastModRaw = headers?.['last-modified'] || '';
+  let lastModYear = null;
+  if (lastModRaw) {
+    const parsed = new Date(lastModRaw);
+    if (!isNaN(parsed.getTime())) lastModYear = parsed.getUTCFullYear();
+  }
+
+  const observed = [latestCopyrightYear, latestContentYear, sitemapYear, lastModYear].filter(y => y !== null && y !== undefined);
+  const freshestYear = observed.length ? Math.max(...observed) : null;
+
+  const hasOldJquery = JQUERY_OLD_RE.test(lowerHtml);
+  const hasDeprecatedHtml = lowerHtml.includes('.swf') || lowerHtml.includes('<marquee');
+  const isHttps = finalUrl.toLowerCase().startsWith('https://');
+  const hasMixedHttp = isHttps && /<script[^>]+src=["']http:\/\//i.test(lowerHtml);
+
+  let score = 80;
+  const issues = [];
+
+  if (freshestYear !== null) {
+    const age = currentYear - freshestYear;
+    if (age <= 1) {
+      score = 90;
+    } else if (age <= 3) {
+      score = 60;
+      issues.push(`Ultimo riferimento/aggiornamento visibile fermo al ${freshestYear} (${age} anni fa)`);
+    } else {
+      score = 25;
+      issues.push(`Sito datato: ultimo anno rilevato ${freshestYear} (${age} anni fa)`);
+    }
+  } else {
+    score = 60;
+    issues.push('Anno di copyright o data di aggiornamento non presenti sul sito');
+  }
+
+  if (hasOldJquery) {
+    score -= 20;
+    issues.push('Libreria JavaScript obsoleta (jQuery 1.x / 2.x)');
+  }
+  if (hasDeprecatedHtml) {
+    score -= 30;
+    issues.push('Tag o tecnologie HTML deprecate (Flash/marquee)');
+  }
+  if (hasMixedHttp) {
+    score -= 10;
+    issues.push('Risorse caricate in HTTP non sicuro su pagina HTTPS');
+  }
+  if (sslInfo && sslInfo.ssl_valid === false && isHttps) {
+    score -= 25;
+    issues.push('Certificato SSL scaduto o non valido');
+  }
+
+  score = Math.max(0, Math.min(100, score));
+  let grade = 'rosso';
+  let summary = `Obsoleto / non aggiornato (${freshestYear || 'criticità multiple'})`;
+  if (score >= 75) {
+    grade = 'verde';
+    summary = freshestYear ? `Aggiornato (riferimento ${freshestYear})` : 'Nessun segnale di obsolescenza';
+  } else if (score >= 45) {
+    grade = 'giallo';
+    summary = `Parzialmente datato (${freshestYear || 'data assente'})`;
+  }
+
+  return {
+    grade,
+    score,
+    summary,
+    issues,
+    details: {
+      freshest_year: freshestYear,
+      copyright_year: latestCopyrightYear,
+      content_year: latestContentYear,
+      sitemap_year: sitemapYear,
+      last_modified: lastModRaw || null,
+      old_jquery: hasOldJquery,
+      deprecated_html: hasDeprecatedHtml,
+      ssl_info: sslInfo || {}
+    }
+  };
+}
+
+// 5. CONTACTS & SOCIALS
+function extractContacts({ anchors, pageText }) {
+  const emails = [];
+  const seenEmails = new Set();
+  const phones = [];
+  const seenPhones = new Set();
+  const socials = {};
+
+  const addEmail = (raw) => {
+    const clean = String(raw || '').trim().toLowerCase().replace(/[.,;:]+$/, '');
+    if (!clean || !clean.includes('@')) return;
+    if (IGNORED_EMAIL_EXTS.some(ext => clean.endsWith(ext))) return;
+    const domain = clean.split('@')[1] || '';
+    if (IGNORED_EMAIL_DOMAINS.some(bad => domain.includes(bad))) return;
+    if (!seenEmails.has(clean)) {
+      seenEmails.add(clean);
+      emails.push(clean);
+    }
+  };
+
+  for (const { href } of anchors) {
+    const lower = href.toLowerCase();
+    if (lower.startsWith('mailto:')) {
+      addEmail(href.slice(7).split('?')[0]);
+    } else if (lower.startsWith('tel:')) {
+      const phone = href.slice(4).trim();
+      if (phone && !seenPhones.has(phone)) {
+        seenPhones.add(phone);
+        phones.push(phone);
+      }
+    } else if (lower.startsWith('http')) {
+      try {
+        const host = new URL(href).hostname.toLowerCase();
+        for (const [platform, domains] of Object.entries(SOCIAL_DOMAINS)) {
+          if (!socials[platform] && domains.some(d => host.includes(d))) {
+            if (lower.includes('sharer.php') || lower.includes('/intent/')) continue;
+            socials[platform] = href;
+            break;
+          }
+        }
+      } catch {}
+    }
+  }
+
+  EMAIL_RE.lastIndex = 0;
+  let m;
+  while ((m = EMAIL_RE.exec(pageText)) !== null) {
+    addEmail(m[0]);
+  }
+
+  return {
+    emails: emails.slice(0, 6),
+    phones: phones.slice(0, 4),
+    socials
+  };
+}
+
+// 6. OPPORTUNITY SCORE & SALES PITCH
+function computeOpportunity(audit) {
+  if (!audit.reachable) {
+    return {
+      opportunity_score: 92,
+      opportunity_label: 'Alta (Sito irraggiungibile)',
+      sales_pitch_points: [
+        `Il sito (${audit.url_input}) non è raggiungibile o genera errore (${audit.error || audit.http_status || 'timeout'}).`,
+        'Ottimo gancio per proporre rifacimento completo o messa in sicurezza.'
+      ]
+    };
+  }
+
+  const normDef = 100 - (audit.normativa?.score || 0);
+  const respDef = 100 - (audit.responsive?.score || 0);
+  const aggDef = 100 - (audit.aggiornamento?.score || 0);
+  const cmsDef = 100 - (audit.cms?.score || 0);
+
+  let oppScore = Math.round(normDef * 0.30 + respDef * 0.30 + aggDef * 0.25 + cmsDef * 0.15);
+  oppScore = Math.max(0, Math.min(100, oppScore));
+
+  const label = oppScore >= 55 ? 'Alta' : oppScore >= 30 ? 'Media' : 'Bassa';
+
+  const pitch = [];
+  for (const [catLabel, cat] of [
+    ['Normativa', audit.normativa],
+    ['Responsive', audit.responsive],
+    ['Aggiornamento', audit.aggiornamento],
+    ['CMS', audit.cms]
+  ]) {
+    for (const issue of (cat?.issues || []).slice(0, 2)) {
+      pitch.push(`[${catLabel}] ${issue}`);
+    }
+  }
+
+  if (pitch.length === 0) {
+    pitch.push('Sito tecnicamente in buono stato: proporre SEO, campagne ADV, social o restyling evolutivo.');
+  }
+
+  return {
+    opportunity_score: oppScore,
+    opportunity_label: label,
+    sales_pitch_points: pitch.slice(0, 6)
+  };
+}
+
+// 7. WHOIS / RDAP + HOSTING PROVIDER + SERVER OS
+function detectServerOs(headers) {
+  const lower = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    lower[k.toLowerCase()] = String(v || '');
+  }
+  const server = lower.server || '';
+  const poweredBy = lower['x-powered-by'] || '';
+  const combined = `${server} ${poweredBy}`.toLowerCase();
+
+  let serverOs = 'Non rilevabile (nascosto dal server)';
+  if (['microsoft-iis', 'iis/', 'asp.net', 'win32', 'win64', 'windows'].some(k => combined.includes(k))) {
+    serverOs = 'Windows Server';
+  } else if (['ubuntu', 'debian', 'centos', 'red hat', 'rhel', 'fedora', 'alma', 'rocky', 'unix', 'linux'].some(k => combined.includes(k))) {
+    serverOs = 'Linux';
+  } else if (['nginx', 'apache', 'litespeed', 'openresty', 'caddy'].some(k => combined.includes(k))) {
+    serverOs = 'Linux (probabile - Apache/Nginx)';
+  } else if (['cloudflare', 'vercel', 'netlify', 'amazons3', 'cloudfront', 'shopify', 'wix', 'fastly', 'ghs'].some(k => combined.includes(k))) {
+    serverOs = 'Cloud / CDN (OS nascosto)';
+  }
+
+  return {
+    server_os: serverOs,
+    web_server: server || 'Non esposto',
+    powered_by: poweredBy || 'Non esposto'
+  };
+}
+
+async function lookupRdap(domain) {
+  const urls = [`https://rdap.org/domain/${domain}`];
+  if (domain.endsWith('.it')) urls.unshift(`https://rdap.nic.it/domain/${domain}`);
+
+  for (const rdapUrl of urls) {
+    try {
+      const resp = await fetchWithTimeout(rdapUrl, { redirect: 'follow' }, 5500);
+      if (!resp.ok) continue;
+      const data = await resp.json();
+
+      let registrar = '';
+      for (const ent of data.entities || []) {
+        const roles = (ent.roles || []).map(r => String(r).toLowerCase());
+        if (roles.includes('registrar')) {
+          const vcard = ent.vcardArray;
+          if (Array.isArray(vcard) && Array.isArray(vcard[1])) {
+            for (const item of vcard[1]) {
+              if (Array.isArray(item) && item[0] === 'fn' && item.length >= 4) {
+                registrar = String(item[3]).trim();
+                break;
+              }
+            }
+          }
+          if (!registrar) registrar = String(ent.handle || '').trim();
+          if (registrar) break;
+        }
+      }
+
+      const nameservers = (data.nameservers || [])
+        .map(ns => String(ns.ldhName || '').toLowerCase())
+        .filter(Boolean)
+        .slice(0, 6);
+
+      let created = '';
+      let expires = '';
+      for (const ev of data.events || []) {
+        const action = String(ev.eventAction || '').toLowerCase();
+        const dateVal = String(ev.eventDate || '').slice(0, 10);
+        if (action === 'registration' && !created) created = dateVal;
+        if ((action === 'expiration' || action === 'registrar expiration') && !expires) expires = dateVal;
+      }
+
+      return { registrar, nameservers, created_date: created, expires_date: expires };
+    } catch {}
+  }
+  return {};
+}
+
+function lookupWhoisPort43(domain) {
+  return new Promise((resolve) => {
+    const tld = domain.includes('.') ? domain.split('.').pop().toLowerCase() : '';
+    const serverMap = {
+      it: 'whois.nic.it',
+      eu: 'whois.eu',
+      com: 'whois.verisign-grs.com',
+      net: 'whois.verisign-grs.com',
+      org: 'whois.pir.org',
+      info: 'whois.afilias.net'
+    };
+    const host = serverMap[tld] || 'whois.iana.org';
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+
+    try {
+      const sock = net.createConnection({ host, port: 43, timeout: 4500 }, () => {
+        sock.write(`${domain}\r\n`);
+      });
+      let raw = '';
+      sock.on('data', (chunk) => { raw += chunk.toString('utf8'); });
+      sock.on('end', () => {
+        if (!raw) return finish({});
+        let registrar = '';
+        let created = '';
+        let expires = '';
+        const nameservers = [];
+        let inReg = false;
+        let inNs = false;
+        for (const line of raw.split(/\r?\n/)) {
+          const s = line.trim();
+          const low = s.toLowerCase();
+          if (!s) {
+            inReg = false;
+            inNs = false;
+            continue;
+          }
+          if (low === 'registrar') { inReg = true; inNs = false; continue; }
+          if (low === 'nameservers') { inNs = true; inReg = false; continue; }
+          if (inReg && !registrar) {
+            const m = s.match(/(?:organization|name)\s*:\s*(.+)/i);
+            if (m) registrar = m[1].trim();
+          } else if (inNs && !s.includes(':') && s.includes('.')) {
+            nameservers.push(s.toLowerCase());
+          }
+          if (!registrar) {
+            const m = s.match(/registrar\s*:\s*(.+)/i);
+            if (m) registrar = m[1].trim();
+          }
+          if (!created) {
+            const m = s.match(/(?:created|creation date)\s*:\s*(\d{4}-\d{2}-\d{2})/i);
+            if (m) created = m[1];
+          }
+          if (!expires) {
+            const m = s.match(/(?:expire date|registry expiry date|registrar registration expiration date)\s*:\s*(\d{4}-\d{2}-\d{2})/i);
+            if (m) expires = m[1];
+          }
+          const mNs = s.match(/name server\s*:\s*(\S+)/i);
+          if (mNs) {
+            const nsVal = mNs[1].trim().toLowerCase();
+            if (!nameservers.includes(nsVal)) nameservers.push(nsVal);
+          }
+        }
+        finish({ registrar, nameservers: nameservers.slice(0, 6), created_date: created, expires_date: expires });
+      });
+      sock.on('error', () => finish({}));
+      sock.on('timeout', () => {
+        sock.destroy();
+        finish({});
+      });
+    } catch {
+      finish({});
+    }
+  });
+}
+
+async function lookupIpProvider(ip) {
+  if (!ip) return {};
+  try {
+    const resp = await fetchWithTimeout(`https://ipwho.is/${ip}`, {}, 5000);
+    if (!resp.ok) return {};
+    const data = await resp.json();
+    if (data.success === false) return {};
+    const conn = data.connection || {};
+    return {
+      hosting_provider: conn.org || conn.isp || '',
+      isp: conn.isp || '',
+      asn: conn.asn ? `AS${conn.asn}` : '',
+      server_country: data.country || ''
+    };
+  } catch {
+    return {};
+  }
+}
+
+export async function analyzeWhoisHosting(urlOrDomain, headers = null) {
+  const domain = extractRegistrableDomain(urlOrDomain);
+  if (!domain) return { error: 'Dominio non valido' };
+
+  let lookupHost = domain;
+  try {
+    if (String(urlOrDomain).includes('://')) {
+      lookupHost = new URL(urlOrDomain).hostname || domain;
+    }
+  } catch {}
+
+  const [ip, rdap, p43, probedHeaders] = await Promise.all([
+    dns.lookup(lookupHost).then(r => r.address).catch(() => ''),
+    lookupRdap(domain),
+    lookupWhoisPort43(domain),
+    headers
+      ? Promise.resolve(headers)
+      : (async () => {
+          for (const scheme of ['https', 'http']) {
+            try {
+              const r = await fetchWithTimeout(`${scheme}://${lookupHost}`, { headers: BROWSER_HEADERS, redirect: 'follow' }, 6000);
+              return Object.fromEntries(r.headers.entries());
+            } catch {}
+          }
+          return {};
+        })()
+  ]);
+
+  const osInfo = detectServerOs(probedHeaders);
+  const ipInfo = await lookupIpProvider(ip);
+
+  const registrar = rdap.registrar || p43.registrar || '';
+  const nameservers = rdap.nameservers?.length ? rdap.nameservers : (p43.nameservers || []);
+  const createdDate = rdap.created_date || p43.created_date || '';
+  const expiresDate = rdap.expires_date || p43.expires_date || '';
+
+  return {
+    domain,
+    ip: ip || 'Non risolto',
+    hosting_provider: ipInfo.hosting_provider || registrar || 'Non rilevato',
+    isp: ipInfo.isp || '',
+    asn: ipInfo.asn || '',
+    server_country: ipInfo.server_country || '',
+    registrar: registrar || 'Non disponibile',
+    nameservers,
+    created_date: createdDate,
+    expires_date: expiresDate,
+    server_os: osInfo.server_os,
+    web_server: osInfo.web_server,
+    powered_by: osInfo.powered_by
+  };
+}
+
+// 8. OPENCORPORATES ENRICHMENT
+export async function enrichCompanyOpenCorporates(companyName) {
+  if (!companyName || companyName.length < 3) return {};
+  try {
+    const clean = companyName.split(/\s[-–]\s|\bvia\b|\bviale\b|\bpiazza\b/i)[0].trim();
+    const url = `https://api.opencorporates.com/v0.4/companies/search?q=${encodeURIComponent(clean)}&jurisdiction_code=it&per_page=5`;
+    const resp = await fetchWithTimeout(url, { headers: { 'User-Agent': 'LeadWebAnalyzer/1.0', Accept: 'application/json' } }, 7000);
+    if (!resp.ok) return {};
+    const data = await resp.json();
+    const companies = data?.results?.companies || [];
+    if (!companies.length) return {};
+
+    const stops = new Set(['di', 'del', 'della', 'dei', 'degli', 'il', 'la', 'le', 'lo', 'e', 'it']);
+    const tokenize = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !stops.has(w)));
+    const qWords = tokenize(clean);
+
+    let best = null;
+    let bestScore = 0;
+    for (const item of companies) {
+      const c = item.company || {};
+      const cWords = tokenize(c.name);
+      let overlap = 0;
+      for (const w of qWords) if (cWords.has(w)) overlap++;
+      if (overlap > bestScore) {
+        bestScore = overlap;
+        best = c;
+      }
+    }
+    if (!best || bestScore === 0) return {};
+
+    const yearMatch = String(best.incorporation_date || '').match(/\b(19|20)\d{2}\b/);
+    return {
+      opencorp_name: best.name || '',
+      opencorp_number: best.company_number || '',
+      opencorp_url: best.opencorporates_url || '',
+      legal_form: best.company_type || '',
+      founded_year: yearMatch ? parseInt(yearMatch[0], 10) : null,
+      company_status: best.inactive ? 'Inattiva / Cessata' : 'Attiva'
+    };
+  } catch {
+    return {};
+  }
+}
+
+// MAIN ORCHESTRATOR: auditWebsite
+export async function auditWebsite(url, { includeWhois = false } = {}) {
+  const targetUrl = normalizeUrl(url);
+  const audit = {
+    url_input: url || '',
+    url_final: '',
+    page_title: '',
+    reachable: false,
+    http_status: null,
+    load_time_ms: null,
+    error: null,
+    normativa: { grade: 'nd', score: 0, summary: '', details: {}, issues: [] },
+    cms: { grade: 'nd', score: 0, summary: '', details: {}, issues: [] },
+    responsive: { grade: 'nd', score: 0, summary: '', details: {}, issues: [] },
+    aggiornamento: { grade: 'nd', score: 0, summary: '', details: {}, issues: [] },
+    contacts: { emails: [], phones: [], socials: {} },
+    whois: {},
+    opportunity_score: 0,
+    opportunity_label: 'Da verificare',
+    sales_pitch_points: []
+  };
+
+  if (!targetUrl) {
+    audit.error = 'Nessun sito web presente';
+    audit.opportunity_score = 100;
+    audit.opportunity_label = 'Alta (Senza sito web)';
+    audit.normativa = { grade: 'rosso', score: 0, summary: 'Sito assente', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.cms = { grade: 'nd', score: 0, summary: 'Assente', details: { detected_cms: 'Nessun sito' }, issues: [] };
+    audit.responsive = { grade: 'rosso', score: 0, summary: 'Sito assente', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.aggiornamento = { grade: 'rosso', score: 0, summary: 'Sito assente', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.sales_pitch_points = [
+      "L'attività non risulta avere un sito web proprietario.",
+      'Opportunità immediata: proporre realizzazione sito web aziendale a norma GDPR e mobile-first.'
+    ];
+    return audit;
+  }
+
+  const socialPlat = detectSocialPlatform(targetUrl);
+  if (socialPlat) {
+    audit.reachable = false;
+    audit.opportunity_score = 100;
+    audit.opportunity_label = 'Alta (Solo pagina social)';
+    audit.contacts.socials = { [socialPlat]: targetUrl };
+    audit.normativa = { grade: 'rosso', score: 0, summary: 'Sito assente (solo social)', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.cms = { grade: 'nd', score: 0, summary: 'Solo social', details: { detected_cms: 'Nessun sito' }, issues: [] };
+    audit.responsive = { grade: 'rosso', score: 0, summary: 'Sito assente (solo social)', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.aggiornamento = { grade: 'rosso', score: 0, summary: 'Sito assente (solo social)', details: {}, issues: ['Nessun sito web proprietario'] };
+    audit.sales_pitch_points = [
+      `L'azienda utilizza solo una pagina ${socialPlat} (${targetUrl}) al posto di un sito web.`,
+      'Opportunità immediata: proporre un sito web aziendale proprietario a norma GDPR.'
+    ];
+    return audit;
+  }
+
+  const startMs = Date.now();
+  let html = '';
+  let headers = {};
+  let finalUrl = targetUrl;
+
+  try {
+    const resp = await fetchWithTimeout(targetUrl, { headers: BROWSER_HEADERS, redirect: 'follow' }, 12000);
+    audit.http_status = resp.status;
+    finalUrl = resp.url || targetUrl;
+    audit.url_final = finalUrl;
+    headers = Object.fromEntries(resp.headers.entries());
+    if (resp.status < 400) {
+      html = await resp.text();
+      audit.reachable = true;
+    }
+  } catch (err) {
+    // Prova fallback HTTP se HTTPS ha fallito
+    if (targetUrl.startsWith('https://')) {
+      try {
+        const httpUrl = targetUrl.replace(/^https:\/\//i, 'http://');
+        const resp2 = await fetchWithTimeout(httpUrl, { headers: BROWSER_HEADERS, redirect: 'follow' }, 9000);
+        audit.http_status = resp2.status;
+        finalUrl = resp2.url || httpUrl;
+        audit.url_final = finalUrl;
+        headers = Object.fromEntries(resp2.headers.entries());
+        if (resp2.status < 400) {
+          html = await resp2.text();
+          audit.reachable = true;
+        }
+      } catch (err2) {
+        audit.error = String(err2?.message || err?.message || 'Connessione fallita').slice(0, 160);
+      }
+    } else {
+      audit.error = String(err?.message || 'Connessione fallita').slice(0, 160);
+    }
+  }
+
+  audit.load_time_ms = Date.now() - startMs;
+
+  if (!audit.reachable || !html) {
+    audit.normativa = { grade: 'rosso', score: 0, summary: 'Sito non raggiungibile', details: {}, issues: ['Sito non raggiungibile'] };
+    audit.cms = { grade: 'nd', score: 0, summary: 'N/D', details: { detected_cms: 'N/D' }, issues: [] };
+    audit.responsive = { grade: 'rosso', score: 0, summary: 'Sito non raggiungibile', details: {}, issues: ['Sito non raggiungibile'] };
+    audit.aggiornamento = { grade: 'rosso', score: 0, summary: 'Sito non raggiungibile', details: {}, issues: ['Sito non raggiungibile'] };
+    Object.assign(audit, computeOpportunity(audit));
+    return audit;
+  }
+
+  audit.page_title = extractTitle(html);
+  const anchors = extractAnchorTags(html);
+  const pageText = stripTags(html);
+  const footerText = extractFooterText(html, pageText);
+
+  let hostname = '';
+  let isHttps = false;
+  try {
+    const parsed = new URL(finalUrl);
+    hostname = parsed.hostname;
+    isHttps = parsed.protocol === 'https:';
+  } catch {}
+
+  const [sslInfo, sitemapYear, whoisData] = await Promise.all([
+    isHttps && hostname ? checkSslExpiry(hostname) : Promise.resolve({}),
+    fetchSitemapLatestYear(finalUrl),
+    includeWhois ? analyzeWhoisHosting(finalUrl, headers).catch(() => ({})) : Promise.resolve({})
+  ]);
+
+  audit.normativa = analyzeNormativa({
+    finalUrl,
+    html,
+    anchors,
+    pageText,
+    footerText,
+    sslValid: sslInfo?.ssl_valid
+  });
+  audit.cms = analyzeCms({ html, headers });
+  audit.responsive = analyzeResponsive({ html });
+  audit.aggiornamento = analyzeAggiornamento({
+    finalUrl,
+    html,
+    headers,
+    pageText,
+    footerText,
+    sitemapYear,
+    sslInfo
+  });
+  audit.contacts = extractContacts({ anchors, pageText });
+  audit.whois = whoisData || {};
+
+  Object.assign(audit, computeOpportunity(audit));
+  return audit;
+}
+
+/**
+ * Converte automaticamente un LwaLead analizzato in un payload pronto per il modello Opportunity di GestionAle!
+ */
+export function mapLwaLeadToOpportunity(lead, { brand = 'ShinyUp', spottedById = null } = {}) {
+  let audit = {};
+  let level2 = {};
+  try { audit = lead.auditJson ? JSON.parse(lead.auditJson) : {}; } catch {}
+  try { level2 = lead.level2Json ? JSON.parse(lead.level2Json) : {}; } catch {}
+
+  const flags = new Set();
+  const services = new Set();
+
+  if (!lead.website) {
+    flags.add('SITO_ASSENTE');
+    services.add('Sito Web / Restyling');
+  } else if (!lead.reachable) {
+    flags.add('SITO_MALE');
+    services.add('Sito Web / Restyling');
+  }
+
+  const norm = audit.normativa || {};
+  if (norm.details?.https === false || norm.details?.ssl_valid === false) {
+    flags.add('NO_HTTPS');
+    services.add('Sito Web / Restyling');
+  }
+  if (norm.grade === 'rosso' || norm.grade === 'giallo' || norm.details?.cookie_banner === false || norm.details?.privacy_policy === false || norm.details?.partita_iva_footer === false) {
+    flags.add('NON_A_NORMA');
+    services.add('Adeguamento GDPR & Cookie');
+  }
+
+  const resp = audit.responsive || {};
+  if (resp.grade === 'rosso' || resp.grade === 'giallo') {
+    flags.add('SITO_MALE');
+    services.add('Sito Web / Restyling');
+  }
+
+  const agg = audit.aggiornamento || {};
+  if (agg.grade === 'rosso' || agg.grade === 'giallo') {
+    flags.add('SITO_VECCHIO');
+    services.add('Sito Web / Restyling');
+  }
+
+  const cms = audit.cms || {};
+  const techs = cms.details?.technologies || [];
+  if (lead.reachable && !techs.includes('Google Analytics / GTM')) {
+    flags.add('SEO_DEBOLE');
+    services.add('SEO & Google Business');
+  }
+  if (lead.reachable && !techs.includes('Meta Pixel')) {
+    flags.add('NO_ADV');
+    services.add('Campagne ADV (Meta/Google)');
+  }
+
+  const socials = audit.contacts?.socials || {};
+  if (!socials.instagram && !socials.facebook) {
+    flags.add('NO_SOCIAL');
+    services.add('Gestione Social');
+  }
+
+  const priority =
+    lead.opportunityScore >= 55 ? 'ALTA' : lead.opportunityScore >= 30 ? 'MEDIA' : 'BASSA';
+
+  const pitchPoints = audit.sales_pitch_points || [];
+  const whois = level2.whois || audit.whois || {};
+  const notesLines = [
+    `🔬 Analisi Web Automatica (LWA) — Punteggio Opportunità: ${lead.opportunityScore}/100 (${lead.opportunityLabel})`,
+    `• Normativa GDPR: ${lead.normativaGrade.toUpperCase()} (${lead.normativaScore}/100) — ${norm.summary || ''}`,
+    `• CMS / Stack: ${lead.cmsSummary || 'N/D'}`,
+    `• Responsive Mobile: ${lead.responsiveGrade.toUpperCase()} (${lead.responsiveScore}/100) — ${resp.summary || ''}`,
+    `• Aggiornamento: ${lead.aggiornamentoGrade.toUpperCase()} (${lead.aggiornamentoScore}/100) — ${agg.summary || ''}`,
+    whois.hosting_provider ? `• Hosting / Registrar: ${whois.hosting_provider}${whois.registrar ? ` / ${whois.registrar}` : ''}` : '',
+    lead.rating ? `• Google Maps: ⭐ ${lead.rating} (${lead.ratingCount || 0} recensioni)` : '',
+    pitchPoints.length ? `\n💡 Leve Commerciali per la chiamata:\n- ${pitchPoints.join('\n- ')}` : ''
+  ].filter(Boolean);
+
+  return {
+    businessName: lead.name,
+    sector: lead.category || null,
+    city: [lead.city, lead.province].filter(Boolean).join(' ') || lead.region || null,
+    website: lead.website || null,
+    instagram: socials.instagram || null,
+    facebook: socials.facebook || null,
+    contactName: null,
+    email: audit.contacts?.emails?.[0] || null,
+    phone: lead.phone || audit.contacts?.phones?.[0] || null,
+    brand,
+    priority,
+    status: 'DA_CONTATTARE',
+    flags: Array.from(flags),
+    services: Array.from(services),
+    notes: notesLines.join('\n'),
+    spottedById
+  };
+}

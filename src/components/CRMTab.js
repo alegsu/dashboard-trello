@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import LeadModal from './LeadModal';
 import OpportunitiesView from './OpportunitiesView';
+import LwaAnalyzerView from './LwaAnalyzerView';
 import styles from '@/app/page.module.css'; // Fixed import
 import confetti from 'canvas-confetti';
 
@@ -177,17 +178,23 @@ export default function CRMTab({ users = [], currentUser }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
           <div>
             <h1 style={{ margin: 0, fontSize: '1.45rem', color: 'var(--text-primary)' }}>
-              {crmSubTab === 'pipeline' ? '🤝 Pipeline Commerciale' : '🎯 Radar Opportunità'}
+              {crmSubTab === 'pipeline'
+                ? '🤝 Pipeline Commerciale'
+                : crmSubTab === 'opportunities'
+                  ? '🎯 Radar Opportunità'
+                  : '🔬 Analisi Web Opportunità (LWA)'}
             </h1>
             <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
               {crmSubTab === 'pipeline'
                 ? "Gestisci l'acquisizione e le trattative dei nuovi contatti."
-                : 'Segnala attività con siti vecchi, non a norma o social da migliorare per proporre i nostri servizi.'}
+                : crmSubTab === 'opportunities'
+                  ? 'Segnala attività con siti vecchi, non a norma o social da migliorare per proporre i nostri servizi.'
+                  : 'Analizza singoli siti o cerca aziende per zona: ottieni leve commerciali 4 pilastri e passale in Opportunità con una spunta.'}
             </p>
           </div>
 
           {/* Sub-Tab Switcher */}
-          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', gap: '4px' }}>
+          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', gap: '4px', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={() => setCrmSubTab('pipeline')}
@@ -232,6 +239,25 @@ export default function CRMTab({ users = [], currentUser }) {
                 {activeOpportunitiesCount}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setCrmSubTab('analyzer')}
+              style={{
+                padding: '0.45rem 0.95rem',
+                borderRadius: '7px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                background: crmSubTab === 'analyzer' ? '#3b82f6' : 'transparent',
+                color: crmSubTab === 'analyzer' ? '#ffffff' : 'var(--text-secondary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>🔬 Analisi Web (LWA)</span>
+            </button>
           </div>
         </div>
 
@@ -266,6 +292,13 @@ export default function CRMTab({ users = [], currentUser }) {
           onOpportunityUpdated={(updated) => setOpportunities(prev => prev.map(o => o.id === updated.id ? updated : o))}
           onOpportunityDeleted={(id) => setOpportunities(prev => prev.filter(o => o.id !== id))}
           onPromoteToLead={(createdLead) => setLeads(prev => [createdLead, ...prev])}
+        />
+      ) : crmSubTab === 'analyzer' ? (
+        <LwaAnalyzerView
+          currentUser={currentUser}
+          onOpportunitiesPromoted={(newOpps) => {
+            setOpportunities(prev => [...newOpps, ...prev]);
+          }}
         />
       ) : (
         <>
