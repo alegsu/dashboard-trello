@@ -1,0 +1,1022 @@
+"use client";
+import React, { useState, useMemo } from 'react';
+import {
+  Search, Plus, Globe, Phone, Mail, Edit2,
+  Trash2, ArrowRightCircle, LayoutGrid, List, X
+} from 'lucide-react';
+
+function IgIcon({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+    </svg>
+  );
+}
+
+function FbIcon({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+    </svg>
+  );
+}
+
+export const OPPORTUNITY_FLAGS = [
+  // Sito & Normativa
+  { id: 'SITO_VECCHIO', label: 'Sito vecchio', emoji: '🕸️', group: 'web', color: '#f97316' },
+  { id: 'SITO_MALE', label: 'Sito fatto male / non responsive', emoji: '📱', group: 'web', color: '#ef4444' },
+  { id: 'SITO_ASSENTE', label: 'Nessun sito web', emoji: '🚫', group: 'web', color: '#dc2626' },
+  { id: 'NON_A_NORMA', label: 'Non a norma (GDPR/Cookie)', emoji: '⚖️', group: 'web', color: '#eab308' },
+  { id: 'NO_HTTPS', label: 'No HTTPS / Non sicuro', emoji: '🔓', group: 'web', color: '#f43f5e' },
+  { id: 'SEO_DEBOLE', label: 'SEO / Google debole', emoji: '🔍', group: 'web', color: '#06b6d4' },
+  { id: 'ECOMMERCE', label: 'Opportunità E-commerce', emoji: '🛒', group: 'web', color: '#14b8a6' },
+  // Social & Marketing
+  { id: 'SOCIAL_PESSIMI', label: 'Social pessimi', emoji: '📉', group: 'social', color: '#ec4899' },
+  { id: 'SOCIAL_FERMI', label: 'Social fermi / inattivi', emoji: '⏸️', group: 'social', color: '#a855f7' },
+  { id: 'NO_SOCIAL', label: 'Assente sui social', emoji: '📵', group: 'social', color: '#6366f1' },
+  { id: 'NO_ADV', label: 'Nessuna ADV attiva', emoji: '📢', group: 'social', color: '#3b82f6' },
+  { id: 'BRANDING', label: 'Branding / Foto datate', emoji: '🎨', group: 'social', color: '#8b5cf6' },
+  { id: 'NEWSLETTER', label: 'Nessuna Newsletter / DEM', emoji: '✉️', group: 'social', color: '#10b981' }
+];
+
+export const PROPOSED_SERVICES = [
+  'Sito Web / Restyling',
+  'Adeguamento GDPR & Cookie',
+  'Gestione Social',
+  'Campagne ADV (Meta/Google)',
+  'SEO & Google Business',
+  'E-commerce',
+  'Shooting Foto / Video',
+  'Branding & Identità',
+  'Newsletter / DEM'
+];
+
+export const OPPORTUNITY_STATUSES = [
+  { id: 'NUOVA', label: '🆕 Nuova', color: '#3b82f6' },
+  { id: 'DA_VALUTARE', label: '🔎 Da valutare', color: '#8b5cf6' },
+  { id: 'DA_CONTATTARE', label: '📞 Da contattare', color: '#f59e0b' },
+  { id: 'CONTATTATA', label: '✉️ Contattata', color: '#06b6d4' },
+  { id: 'CONVERTITA', label: '🚀 In Pipeline Lead', color: '#10b981' },
+  { id: 'SCARTATA', label: '🗑️ Scartata', color: '#64748b' }
+];
+
+export const OPPORTUNITY_PRIORITIES = [
+  { id: 'ALTA', label: '🔥 Alta', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.14)' },
+  { id: 'MEDIA', label: '🟡 Media', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.14)' },
+  { id: 'BASSA', label: '🟢 Bassa', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)' }
+];
+
+const FLAG_MAP = Object.fromEntries(OPPORTUNITY_FLAGS.map(f => [f.id, f]));
+const STATUS_MAP = Object.fromEntries(OPPORTUNITY_STATUSES.map(s => [s.id, s]));
+const PRIORITY_MAP = Object.fromEntries(OPPORTUNITY_PRIORITIES.map(p => [p.id, p]));
+
+function normalizeUrl(url) {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function normalizeInstagramUrl(ig) {
+  if (!ig) return '';
+  const trimmed = ig.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://instagram.com/${trimmed.replace(/^@/, '')}`;
+}
+
+function emptyDraft(currentUser) {
+  return {
+    id: null,
+    businessName: '',
+    sector: '',
+    city: '',
+    website: '',
+    instagram: '',
+    facebook: '',
+    contactName: '',
+    email: '',
+    phone: '',
+    brand: 'ShinyUp',
+    priority: 'MEDIA',
+    status: 'NUOVA',
+    flags: [],
+    services: [],
+    notes: '',
+    spottedById: currentUser?.id || ''
+  };
+}
+
+export default function OpportunitiesView({
+  opportunities = [],
+  users = [],
+  currentUser,
+  onOpportunityCreated,
+  onOpportunityUpdated,
+  onOpportunityDeleted,
+  onPromoteToLead
+}) {
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
+  const [search, setSearch] = useState('');
+  const [flagFilter, setFlagFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ACTIVE | ALL | <statusId>
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [brandFilter, setBrandFilter] = useState('ALL');
+
+  const [editing, setEditing] = useState(null);
+  const [customFlagInput, setCustomFlagInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [promotingId, setPromotingId] = useState(null);
+
+  // KPI metrics
+  const stats = useMemo(() => {
+    const active = opportunities.filter(o => o.status !== 'SCARTATA' && o.status !== 'CONVERTITA');
+    const high = active.filter(o => o.priority === 'ALTA').length;
+    const toContact = active.filter(o => o.status === 'DA_CONTATTARE' || o.status === 'NUOVA').length;
+    const webIssues = active.filter(o =>
+      (o.flags || []).some(f => ['SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS'].includes(f))
+    ).length;
+    const socialIssues = active.filter(o =>
+      (o.flags || []).some(f => ['SOCIAL_PESSIMI', 'SOCIAL_FERMI', 'NO_SOCIAL', 'NO_ADV'].includes(f))
+    ).length;
+    const converted = opportunities.filter(o => o.status === 'CONVERTITA').length;
+    return { activeCount: active.length, high, toContact, webIssues, socialIssues, converted };
+  }, [opportunities]);
+
+  // Filtered list
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return opportunities.filter(o => {
+      if (statusFilter === 'ACTIVE') {
+        if (o.status === 'SCARTATA' || o.status === 'CONVERTITA') return false;
+      } else if (statusFilter !== 'ALL' && o.status !== statusFilter) {
+        return false;
+      }
+      if (priorityFilter !== 'ALL' && o.priority !== priorityFilter) return false;
+      if (brandFilter !== 'ALL' && o.brand !== brandFilter) return false;
+      if (flagFilter === 'GROUP_WEB') {
+        if (!(o.flags || []).some(f => ['SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS', 'SEO_DEBOLE', 'ECOMMERCE'].includes(f))) return false;
+      } else if (flagFilter === 'GROUP_SOCIAL') {
+        if (!(o.flags || []).some(f => ['SOCIAL_PESSIMI', 'SOCIAL_FERMI', 'NO_SOCIAL', 'NO_ADV', 'BRANDING', 'NEWSLETTER'].includes(f))) return false;
+      } else if (flagFilter !== 'ALL') {
+        if (!(o.flags || []).includes(flagFilter)) return false;
+      }
+      if (q) {
+        const hay = [
+          o.businessName,
+          o.sector,
+          o.city,
+          o.contactName,
+          o.notes,
+          o.website,
+          o.instagram,
+          ...(o.flags || []).map(f => FLAG_MAP[f]?.label || f),
+          ...(o.services || [])
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [opportunities, search, flagFilter, statusFilter, priorityFilter, brandFilter]);
+
+  const openNew = () => {
+    setCustomFlagInput('');
+    setEditing(emptyDraft(currentUser));
+  };
+
+  const openEdit = (opp) => {
+    setCustomFlagInput('');
+    setEditing({
+      ...opp,
+      sector: opp.sector || '',
+      city: opp.city || '',
+      website: opp.website || '',
+      instagram: opp.instagram || '',
+      facebook: opp.facebook || '',
+      contactName: opp.contactName || '',
+      email: opp.email || '',
+      phone: opp.phone || '',
+      notes: opp.notes || '',
+      flags: Array.isArray(opp.flags) ? [...opp.flags] : [],
+      services: Array.isArray(opp.services) ? [...opp.services] : [],
+      spottedById: opp.spottedById || ''
+    });
+  };
+
+  const toggleFlag = (flagId) => {
+    setEditing(prev => {
+      if (!prev) return prev;
+      const exists = prev.flags.includes(flagId);
+      return {
+        ...prev,
+        flags: exists ? prev.flags.filter(f => f !== flagId) : [...prev.flags, flagId]
+      };
+    });
+  };
+
+  const addCustomFlag = () => {
+    const val = customFlagInput.trim();
+    if (!val) return;
+    setEditing(prev => {
+      if (!prev) return prev;
+      if (prev.flags.includes(val)) return prev;
+      return { ...prev, flags: [...prev.flags, val] };
+    });
+    setCustomFlagInput('');
+  };
+
+  const toggleService = (srv) => {
+    setEditing(prev => {
+      if (!prev) return prev;
+      const exists = prev.services.includes(srv);
+      return {
+        ...prev,
+        services: exists ? prev.services.filter(s => s !== srv) : [...prev.services, srv]
+      };
+    });
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!editing?.businessName?.trim()) {
+      alert("Inserisci il nome dell'attività.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const isNew = !editing.id;
+      const url = isNew ? '/api/opportunities' : `/api/opportunities/${editing.id}`;
+      const res = await fetch(url, {
+        method: isNew ? 'POST' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editing)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Errore salvataggio opportunità');
+        return;
+      }
+      if (isNew) onOpportunityCreated?.(data);
+      else onOpportunityUpdated?.(data);
+      setEditing(null);
+    } catch {
+      alert('Errore di connessione');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleQuickStatusChange = async (opp, newStatus) => {
+    try {
+      const res = await fetch(`/api/opportunities/${opp.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        onOpportunityUpdated?.(updated);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDelete = async (opp) => {
+    if (!window.confirm(`Eliminare definitivamente l'opportunità "${opp.businessName}"?`)) return;
+    try {
+      const res = await fetch(`/api/opportunities/${opp.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        onOpportunityDeleted?.(opp.id);
+        if (editing?.id === opp.id) setEditing(null);
+      }
+    } catch {
+      alert('Errore eliminazione');
+    }
+  };
+
+  const handlePromote = async (opp) => {
+    if (!window.confirm(`Promuovere "${opp.businessName}" nella Pipeline Lead? Verrà creato un nuovo Lead con tutti i flag, link e note.`)) return;
+    setPromotingId(opp.id);
+    try {
+      const flagLabels = (opp.flags || []).map(f => FLAG_MAP[f] ? `${FLAG_MAP[f].emoji} ${FLAG_MAP[f].label}` : `🏷️ ${f}`);
+      const notesParts = [
+        flagLabels.length ? `Criticità / Flag rilevati:\n- ${flagLabels.join('\n- ')}` : '',
+        opp.services?.length ? `Servizi da proporre: ${opp.services.join(', ')}` : '',
+        opp.website ? `Sito web: ${opp.website}` : '',
+        opp.instagram ? `Instagram: ${opp.instagram}` : '',
+        opp.facebook ? `Facebook: ${opp.facebook}` : '',
+        opp.sector || opp.city ? `Settore/Zona: ${[opp.sector, opp.city].filter(Boolean).join(' · ')}` : '',
+        opp.notes ? `\nNote:\n${opp.notes}` : ''
+      ].filter(Boolean).join('\n');
+
+      const leadRes = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyName: opp.businessName,
+          contactName: opp.contactName || '',
+          email: opp.email || '',
+          phone: opp.phone || '',
+          brand: opp.brand || 'ShinyUp',
+          source: 'Radar Opportunità',
+          notes: notesParts,
+          assignedToId: opp.spottedById || currentUser?.id || null
+        })
+      });
+
+      if (!leadRes.ok) {
+        alert('Errore creazione Lead nella pipeline');
+        return;
+      }
+      const createdLead = await leadRes.json();
+
+      // Marca l'opportunità come CONVERTITA
+      const oppRes = await fetch(`/api/opportunities/${opp.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'CONVERTITA', convertedLeadId: createdLead.id })
+      });
+      if (oppRes.ok) {
+        onOpportunityUpdated?.(await oppRes.json());
+      }
+      onPromoteToLead?.(createdLead);
+      if (editing?.id === opp.id) setEditing(null);
+      alert(`✅ "${opp.businessName}" spostata nella Pipeline Lead!`);
+    } catch {
+      alert('Errore durante la promozione a Lead');
+    } finally {
+      setPromotingId(null);
+    }
+  };
+
+  const renderFlagChip = (f, small = false) => {
+    const def = FLAG_MAP[f];
+    const color = def?.color || '#64748b';
+    const text = def ? `${def.emoji} ${def.label}` : `🏷️ ${f}`;
+    return (
+      <span
+        key={f}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          fontSize: small ? '0.68rem' : '0.72rem',
+          fontWeight: 600,
+          padding: small ? '2px 6px' : '3px 8px',
+          borderRadius: '12px',
+          background: `${color}1f`,
+          color,
+          border: `1px solid ${color}44`,
+          whiteSpace: 'nowrap'
+        }}
+      >
+        {text}
+      </span>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      {/* KPI Quick-Filter Strip */}
+      <div style={{ padding: '0.9rem 2rem', display: 'flex', gap: '0.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap', alignItems: 'center' }}>
+        <button
+          type="button"
+          onClick={() => { setStatusFilter('ACTIVE'); setPriorityFilter('ALL'); setFlagFilter('ALL'); }}
+          style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid var(--accent-primary)', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Opportunità Attive</div>
+          <strong style={{ fontSize: '1.15rem' }}>{stats.activeCount}</strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setStatusFilter('ACTIVE'); setPriorityFilter('ALTA'); setFlagFilter('ALL'); }}
+          style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid #ef4444', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>🔥 Priorità Alta</div>
+          <strong style={{ fontSize: '1.15rem', color: '#ef4444' }}>{stats.high}</strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setStatusFilter('ACTIVE'); setPriorityFilter('ALL'); setFlagFilter('GROUP_WEB'); }}
+          style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid #f97316', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>🕸️ Sito / GDPR</div>
+          <strong style={{ fontSize: '1.15rem', color: '#f97316' }}>{stats.webIssues}</strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setStatusFilter('ACTIVE'); setPriorityFilter('ALL'); setFlagFilter('GROUP_SOCIAL'); }}
+          style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid #ec4899', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>📉 Social / ADV</div>
+          <strong style={{ fontSize: '1.15rem', color: '#ec4899' }}>{stats.socialIssues}</strong>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setStatusFilter('CONVERTITA'); setPriorityFilter('ALL'); setFlagFilter('ALL'); }}
+          style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid #10b981', cursor: 'pointer', color: 'inherit' }}
+        >
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>🚀 Portate in Lead</div>
+          <strong style={{ fontSize: '1.15rem', color: '#10b981' }}>{stats.converted}</strong>
+        </button>
+
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={openNew}
+            style={{ padding: '0.55rem 1.1rem', background: 'linear-gradient(135deg, #10b981, #059669)', border: 'none', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.4rem', boxShadow: '0 2px 10px rgba(16,185,129,0.28)' }}
+          >
+            <Plus size={16} /> Nuova Opportunità
+          </button>
+        </div>
+      </div>
+
+      {/* Filters Toolbar */}
+      <div style={{ padding: '0.8rem 2rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-primary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.35rem 0.7rem', flex: '1 1 220px', maxWidth: '340px' }}>
+          <Search size={14} color="var(--text-secondary)" />
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Cerca attività, città, settore, note…"
+            style={{ border: 'none', background: 'transparent', color: 'var(--text-primary)', outline: 'none', width: '100%', fontSize: '0.84rem' }}
+          />
+          {search && (
+            <button type="button" onClick={() => setSearch('')} style={{ border: 'none', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0 }}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
+        <select value={flagFilter} onChange={e => setFlagFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+          <option value="ALL">🏷️ Tutti i Flag</option>
+          <option value="GROUP_WEB">🕸️ Tutti i problemi Sito / GDPR</option>
+          <option value="GROUP_SOCIAL">📉 Tutti i problemi Social / ADV</option>
+          <optgroup label="Flag specifici">
+            {OPPORTUNITY_FLAGS.map(f => (
+              <option key={f.id} value={f.id}>{f.emoji} {f.label}</option>
+            ))}
+          </optgroup>
+        </select>
+
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+          <option value="ACTIVE">Solo Attive (no scartate/convertite)</option>
+          <option value="ALL">Tutti gli Stati</option>
+          {OPPORTUNITY_STATUSES.map(s => (
+            <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
+
+        <select value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+          <option value="ALL">Tutte le Priorità</option>
+          {OPPORTUNITY_PRIORITIES.map(p => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </select>
+
+        <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+          <option value="ALL">Tutti i Brand</option>
+          <option value="ShinyUp">ShinyUp</option>
+          <option value="Daphlab">Daphlab</option>
+        </select>
+
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.3rem', background: 'var(--bg-secondary)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+          <button
+            type="button"
+            onClick={() => setViewMode('cards')}
+            title="Vista Schede"
+            style={{ border: 'none', borderRadius: '4px', padding: '0.3rem 0.5rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', background: viewMode === 'cards' ? 'var(--accent-primary)' : 'transparent', color: viewMode === 'cards' ? '#0f172a' : 'var(--text-secondary)', fontWeight: 600 }}
+          >
+            <LayoutGrid size={14} /> Schede
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            title="Vista Tabella"
+            style={{ border: 'none', borderRadius: '4px', padding: '0.3rem 0.5rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', background: viewMode === 'table' ? 'var(--accent-primary)' : 'transparent', color: viewMode === 'table' ? '#0f172a' : 'var(--text-secondary)', fontWeight: 600 }}
+          >
+            <List size={14} /> Tabella
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div style={{ padding: '1.2rem 2rem 2rem', overflowY: 'auto', flex: 1 }}>
+        {filtered.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '12px', background: 'var(--bg-secondary)' }}>
+            <div style={{ fontSize: '2.5rem', marginBottom: '0.6rem' }}>🎯</div>
+            <h3 style={{ margin: '0 0 0.4rem', color: 'var(--text-primary)' }}>Nessuna opportunità trovata</h3>
+            <p style={{ margin: '0 auto 1.2rem', maxWidth: '460px', fontSize: '0.88rem' }}>
+              Quando incontri un&apos;attività con un sito vecchio, non a norma GDPR, social trascurati o un potenziale da sviluppare, salvala qui con flag e note per contattarla al momento giusto.
+            </p>
+            <button
+              type="button"
+              onClick={openNew}
+              style={{ padding: '0.55rem 1.2rem', background: '#10b981', border: 'none', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}
+            >
+              + Aggiungi la prima Opportunità
+            </button>
+          </div>
+        ) : viewMode === 'cards' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '1rem' }}>
+            {filtered.map(opp => {
+              const pri = PRIORITY_MAP[opp.priority] || PRIORITY_MAP.MEDIA;
+              const st = STATUS_MAP[opp.status] || STATUS_MAP.NUOVA;
+              return (
+                <div
+                  key={opp.id}
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-color)',
+                    borderLeft: `4px solid ${pri.color}`,
+                    borderRadius: '10px',
+                    padding: '1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.7rem',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.12)'
+                  }}
+                >
+                  {/* Top Header */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '1rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>{opp.businessName}</strong>
+                        <span style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: '4px', background: opp.brand === 'Daphlab' ? 'rgba(109,46,55,0.25)' : 'rgba(161,189,207,0.2)', color: opp.brand === 'Daphlab' ? '#f4a2ad' : '#a1bdcf' }}>
+                          {opp.brand}
+                        </span>
+                      </div>
+                      {(opp.sector || opp.city) && (
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          {[opp.sector, opp.city].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px', background: pri.bg, color: pri.color, whiteSpace: 'nowrap' }}>
+                      {pri.label}
+                    </span>
+                  </div>
+
+                  {/* Flags */}
+                  {opp.flags?.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                      {opp.flags.map(f => renderFlagChip(f))}
+                    </div>
+                  )}
+
+                  {/* Proposed Services */}
+                  {opp.services?.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginRight: '2px' }}>Proporre:</span>
+                      {opp.services.map(s => (
+                        <span key={s} style={{ fontSize: '0.68rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(161, 189, 207, 0.12)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quick Links & Contacts */}
+                  {(opp.website || opp.instagram || opp.facebook || opp.phone || opp.email || opp.contactName) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '0.75rem' }}>
+                      {opp.website && (
+                        <a href={normalizeUrl(opp.website)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', textDecoration: 'none' }}>
+                          <Globe size={12} /> Sito
+                        </a>
+                      )}
+                      {opp.instagram && (
+                        <a href={normalizeInstagramUrl(opp.instagram)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: '#ec4899', textDecoration: 'none' }}>
+                          <IgIcon size={12} /> IG
+                        </a>
+                      )}
+                      {opp.facebook && (
+                        <a href={normalizeUrl(opp.facebook)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: '#3b82f6', textDecoration: 'none' }}>
+                          <FbIcon size={12} /> FB
+                        </a>
+                      )}
+                      {opp.phone && (
+                        <a href={`tel:${opp.phone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', textDecoration: 'none' }}>
+                          <Phone size={12} /> {opp.phone}
+                        </a>
+                      )}
+                      {opp.email && (
+                        <a href={`mailto:${opp.email}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', textDecoration: 'none' }}>
+                          <Mail size={12} /> Email
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Notes */}
+                  {opp.notes && (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: '0.55rem 0.7rem', borderRadius: '6px', whiteSpace: 'pre-wrap', lineHeight: 1.4, maxHeight: '95px', overflowY: 'auto' }}>
+                      {opp.notes}
+                    </div>
+                  )}
+
+                  {/* Footer Actions */}
+                  <div style={{ marginTop: 'auto', paddingTop: '0.6rem', borderTop: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <select
+                      value={opp.status}
+                      onChange={e => handleQuickStatusChange(opp, e.target.value)}
+                      style={{ fontSize: '0.74rem', fontWeight: 600, padding: '4px 6px', borderRadius: '6px', border: `1px solid ${st.color}66`, background: `${st.color}18`, color: 'var(--text-primary)', cursor: 'pointer' }}
+                    >
+                      {OPPORTUNITY_STATUSES.map(s => (
+                        <option key={s.id} value={s.id} style={{ background: '#1e293b', color: '#fff' }}>{s.label}</option>
+                      ))}
+                    </select>
+
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                      {opp.status !== 'CONVERTITA' && (
+                        <button
+                          type="button"
+                          onClick={() => handlePromote(opp)}
+                          disabled={promotingId === opp.id}
+                          title="Promuovi questa opportunità nella Pipeline Lead"
+                          style={{ padding: '4px 9px', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          <ArrowRightCircle size={13} /> {promotingId === opp.id ? '…' : 'In Lead'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEdit(opp)}
+                        title="Modifica"
+                        style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(opp)}
+                        title="Elimina"
+                        style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)', color: '#ef4444', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          /* Compact Table View */
+          <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '10px', background: 'var(--bg-elevated)' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+              <thead>
+                <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.74rem', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '0.7rem 0.9rem' }}>Attività</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Priorità</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Flag / Criticità</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Link</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Note</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Stato</th>
+                  <th style={{ padding: '0.7rem 0.9rem', textAlign: 'right' }}>Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(opp => {
+                  const pri = PRIORITY_MAP[opp.priority] || PRIORITY_MAP.MEDIA;
+                  return (
+                    <tr key={opp.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                      <td style={{ padding: '0.65rem 0.9rem' }}>
+                        <strong style={{ color: 'var(--text-primary)' }}>{opp.businessName}</strong>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                          {[opp.sector, opp.city, opp.brand].filter(Boolean).join(' · ')}
+                        </div>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 7px', borderRadius: '10px', background: pri.bg, color: pri.color, whiteSpace: 'nowrap' }}>
+                          {pri.label}
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem', maxWidth: '280px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                          {(opp.flags || []).map(f => renderFlagChip(f, true))}
+                        </div>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          {opp.website && <a href={normalizeUrl(opp.website)} target="_blank" rel="noopener noreferrer" title="Sito Web" style={{ color: 'var(--accent-primary)' }}><Globe size={15} /></a>}
+                          {opp.instagram && <a href={normalizeInstagramUrl(opp.instagram)} target="_blank" rel="noopener noreferrer" title="Instagram" style={{ color: '#ec4899' }}><IgIcon size={15} /></a>}
+                          {opp.facebook && <a href={normalizeUrl(opp.facebook)} target="_blank" rel="noopener noreferrer" title="Facebook" style={{ color: '#3b82f6' }}><FbIcon size={15} /></a>}
+                          {opp.phone && <a href={`tel:${opp.phone}`} title={opp.phone} style={{ color: 'var(--text-primary)' }}><Phone size={15} /></a>}
+                          {opp.email && <a href={`mailto:${opp.email}`} title={opp.email} style={{ color: 'var(--text-primary)' }}><Mail size={15} /></a>}
+                        </div>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem', maxWidth: '220px', color: 'var(--text-secondary)', fontSize: '0.76rem' }}>
+                        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                          {opp.notes || '—'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem' }}>
+                        <select
+                          value={opp.status}
+                          onChange={e => handleQuickStatusChange(opp, e.target.value)}
+                          style={{ fontSize: '0.74rem', padding: '3px 6px', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                        >
+                          {OPPORTUNITY_STATUSES.map(s => (
+                            <option key={s.id} value={s.id}>{s.label}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.9rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '4px' }}>
+                          {opp.status !== 'CONVERTITA' && (
+                            <button type="button" onClick={() => handlePromote(opp)} title="Porta in Pipeline Lead" style={{ padding: '4px 8px', borderRadius: '5px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                              🚀 Lead
+                            </button>
+                          )}
+                          <button type="button" onClick={() => openEdit(opp)} style={{ padding: '4px 7px', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                            <Edit2 size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleDelete(opp)} style={{ padding: '4px 7px', borderRadius: '5px', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)', color: '#ef4444', cursor: 'pointer' }}>
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Create / Edit Modal */}
+      {editing && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+          onClick={() => setEditing(null)}
+        >
+          <div
+            style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-color)', borderRadius: '12px', width: '720px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '1.5rem', boxShadow: '0 20px 50px rgba(0,0,0,0.5)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.2rem', color: 'var(--text-primary)' }}>
+                {editing.id ? `🎯 Modifica Opportunità — ${editing.businessName}` : '🎯 Nuova Opportunità da Contattare'}
+              </h2>
+              <button type="button" onClick={() => setEditing(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Basic Info */}
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.7rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Nome Attività / Azienda *</label>
+                  <input
+                    required
+                    value={editing.businessName}
+                    onChange={e => setEditing(p => ({ ...p, businessName: e.target.value }))}
+                    placeholder="es. Hotel Belvedere, Ristorante Da Mario…"
+                    style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Settore</label>
+                  <input
+                    value={editing.sector}
+                    onChange={e => setEditing(p => ({ ...p, sector: e.target.value }))}
+                    placeholder="Hotel, Food, B2B…"
+                    style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Città / Zona</label>
+                  <input
+                    value={editing.city}
+                    onChange={e => setEditing(p => ({ ...p, city: e.target.value }))}
+                    placeholder="es. Firenze, Milano…"
+                    style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+              </div>
+
+              {/* Brand / Priority / Status / SpottedBy */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.7rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Brand</label>
+                  <select value={editing.brand} onChange={e => setEditing(p => ({ ...p, brand: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                    <option value="ShinyUp">ShinyUp</option>
+                    <option value="Daphlab">Daphlab</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Priorità</label>
+                  <select value={editing.priority} onChange={e => setEditing(p => ({ ...p, priority: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                    {OPPORTUNITY_PRIORITIES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Stato</label>
+                  <select value={editing.status} onChange={e => setEditing(p => ({ ...p, status: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                    {OPPORTUNITY_STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Segnalata da</label>
+                  <select value={editing.spottedById} onChange={e => setEditing(p => ({ ...p, spottedById: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+                    <option value="">-- Nessuno --</option>
+                    {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {/* Flags Section */}
+              <div style={{ padding: '0.9rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.55rem', color: 'var(--text-primary)' }}>
+                  🚩 Flag &amp; Criticità rilevate (clicca per selezionare)
+                </div>
+
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>Sito Web &amp; Normativa</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '0.75rem' }}>
+                  {OPPORTUNITY_FLAGS.filter(f => f.group === 'web').map(f => {
+                    const active = editing.flags.includes(f.id);
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => toggleFlag(f.id)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '16px',
+                          fontSize: '0.76rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: active ? `1.5px solid ${f.color}` : '1px solid var(--border-color)',
+                          background: active ? `${f.color}28` : 'var(--bg-primary)',
+                          color: active ? f.color : 'var(--text-secondary)',
+                          transition: 'all 0.15s'
+                        }}
+                      >
+                        {active ? '✓ ' : ''}{f.emoji} {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>Social, ADV &amp; Branding</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '0.75rem' }}>
+                  {OPPORTUNITY_FLAGS.filter(f => f.group === 'social').map(f => {
+                    const active = editing.flags.includes(f.id);
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => toggleFlag(f.id)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '16px',
+                          fontSize: '0.76rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: active ? `1.5px solid ${f.color}` : '1px solid var(--border-color)',
+                          background: active ? `${f.color}28` : 'var(--bg-primary)',
+                          color: active ? f.color : 'var(--text-secondary)',
+                          transition: 'all 0.15s'
+                        }}
+                      >
+                        {active ? '✓ ' : ''}{f.emoji} {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom Flags */}
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {editing.flags.filter(f => !FLAG_MAP[f]).map(cf => (
+                    <span key={cf} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '12px', background: 'rgba(161,189,207,0.2)', fontSize: '0.74rem', fontWeight: 600 }}>
+                      🏷️ {cf}
+                      <button type="button" onClick={() => toggleFlag(cf)} style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', padding: 0 }}>×</button>
+                    </span>
+                  ))}
+                  <input
+                    type="text"
+                    value={customFlagInput}
+                    onChange={e => setCustomFlagInput(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomFlag(); } }}
+                    placeholder="+ Aggiungi flag personalizzato…"
+                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.76rem', width: '210px' }}
+                  />
+                  {customFlagInput.trim() && (
+                    <button type="button" onClick={addCustomFlag} style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: 'var(--accent-primary)', color: '#0f172a', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}>
+                      Aggiungi
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Proposed Services */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                  💼 Servizi da proporre
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {PROPOSED_SERVICES.map(srv => {
+                    const active = editing.services.includes(srv);
+                    return (
+                      <button
+                        key={srv}
+                        type="button"
+                        onClick={() => toggleService(srv)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          fontSize: '0.75rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: active ? '1px solid #10b981' : '1px solid var(--border-color)',
+                          background: active ? 'rgba(16,185,129,0.18)' : 'var(--bg-secondary)',
+                          color: active ? '#10b981' : 'var(--text-secondary)'
+                        }}
+                      >
+                        {active ? '✓ ' : '+ '}{srv}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Links & Contact Details */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.7rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>🌐 Sito Web</label>
+                  <input value={editing.website} onChange={e => setEditing(p => ({ ...p, website: e.target.value }))} placeholder="www.esempio.it" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📸 Instagram (@handle o link)</label>
+                  <input value={editing.instagram} onChange={e => setEditing(p => ({ ...p, instagram: e.target.value }))} placeholder="@profilo" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📘 Facebook / Altro link</label>
+                  <input value={editing.facebook} onChange={e => setEditing(p => ({ ...p, facebook: e.target.value }))} placeholder="facebook.com/…" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>👤 Referente</label>
+                  <input value={editing.contactName} onChange={e => setEditing(p => ({ ...p, contactName: e.target.value }))} placeholder="Nome referente" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📞 Telefono</label>
+                  <input value={editing.phone} onChange={e => setEditing(p => ({ ...p, phone: e.target.value }))} placeholder="+39 …" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>✉️ Email</label>
+                  <input type="email" value={editing.email} onChange={e => setEditing(p => ({ ...p, email: e.target.value }))} placeholder="info@azienda.it" style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} />
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📝 Note &amp; Osservazioni</label>
+                <textarea
+                  rows={4}
+                  value={editing.notes}
+                  onChange={e => setEditing(p => ({ ...p, notes: e.target.value }))}
+                  placeholder="Annota cosa hai notato (es. sito fermo al 2016, niente cookie banner né privacy policy, foto sgranate su IG, buon potenziale locale…)"
+                  style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontFamily: 'inherit', resize: 'vertical' }}
+                />
+              </div>
+
+              {/* Modal Footer */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.6rem', borderTop: '1px solid var(--border-color)', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  {editing.id && (
+                    <button type="button" onClick={() => handleDelete(editing)} style={{ padding: '0.5rem 0.9rem', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.1)', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}>
+                      Elimina
+                    </button>
+                  )}
+                  {editing.id && editing.status !== 'CONVERTITA' && (
+                    <button type="button" onClick={() => handlePromote(editing)} style={{ padding: '0.5rem 0.9rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', cursor: 'pointer', fontWeight: 700 }}>
+                      🚀 Porta in Pipeline Lead
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button type="button" onClick={() => setEditing(null)} style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                    Annulla
+                  </button>
+                  <button type="submit" disabled={saving} style={{ padding: '0.5rem 1.2rem', borderRadius: '6px', border: 'none', background: 'var(--accent-primary)', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}>
+                    {saving ? 'Salvataggio…' : (editing.id ? 'Salva Modifiche' : 'Salva Opportunità')}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

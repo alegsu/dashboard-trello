@@ -38,6 +38,7 @@ model User {
   completedCards Card[]          @relation("CardCompletedBy")
   completedTasks ChecklistItem[] @relation("ChecklistItemCompletedBy")
   leads          Lead[]          @relation("LeadAssignees")
+  opportunities  Opportunity[]   @relation("OpportunitySpottedBy")
   
   // Accessi
   hasCrmAccess         Boolean @default(false)
@@ -356,6 +357,32 @@ model Lead {
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
+}
+
+model Opportunity {
+  id              String   @id @default(cuid())
+  businessName    String
+  sector          String?
+  city            String?
+  website         String?
+  instagram       String?
+  facebook        String?
+  contactName     String?
+  email           String?
+  phone           String?
+  brand           String   @default("ShinyUp")
+  priority        String   @default("MEDIA") // ALTA, MEDIA, BASSA
+  status          String   @default("NUOVA") // NUOVA, DA_VALUTARE, DA_CONTATTARE, CONTATTATA, CONVERTITA, SCARTATA
+  flags           String   @default("[]") @db.Text // JSON array of flag keys / custom labels
+  services        String   @default("[]") @db.Text // JSON array of proposed services
+  notes           String?  @db.Text
+
+  spottedById     String?
+  spottedBy       User?    @relation("OpportunitySpottedBy", fields: [spottedById], references: [id], onDelete: SetNull)
+  convertedLeadId String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
 
 model BoatSheet {

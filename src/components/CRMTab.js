@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import LeadModal from './LeadModal';
+import OpportunitiesView from './OpportunitiesView';
 import styles from '@/app/page.module.css'; // Fixed import
 import confetti from 'canvas-confetti';
 
@@ -14,7 +15,9 @@ const PIPELINE_STAGES = [
 ];
 
 export default function CRMTab({ users = [], currentUser }) {
+  const [crmSubTab, setCrmSubTab] = useState('pipeline'); // 'pipeline' | 'opportunities'
   const [leads, setLeads] = useState([]);
+  const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editingLead, setEditingLead] = useState(null);
   
@@ -28,9 +31,15 @@ export default function CRMTab({ users = [], currentUser }) {
 
   const fetchLeads = async () => {
     try {
-      const res = await fetch('/api/leads?t=' + Date.now());
-      if (res.ok) {
-        setLeads(await res.json());
+      const [resLeads, resOpps] = await Promise.all([
+        fetch('/api/leads?t=' + Date.now()),
+        fetch('/api/opportunities?t=' + Date.now())
+      ]);
+      if (resLeads.ok) {
+        setLeads(await resLeads.json());
+      }
+      if (resOpps.ok) {
+        setOpportunities(await resOpps.json());
       }
     } catch (err) {
       console.error(err);
@@ -159,34 +168,107 @@ export default function CRMTab({ users = [], currentUser }) {
 
   if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}>Caricamento CRM...</div>;
 
+  const activeOpportunitiesCount = opportunities.filter(o => o.status !== 'SCARTATA' && o.status !== 'CONVERTITA').length;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-primary)' }}>
-      {/* Header & Filters */}
-      <div style={{ padding: '1.5rem 2rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', color: 'var(--text-primary)' }}>🤝 Pipeline Commerciale</h1>
-          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Gestisci l'acquisizione dei nuovi contatti.</p>
+      {/* Header & Sub-tabs */}
+      <div style={{ padding: '1.2rem 2rem', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.45rem', color: 'var(--text-primary)' }}>
+              {crmSubTab === 'pipeline' ? '🤝 Pipeline Commerciale' : '🎯 Radar Opportunità'}
+            </h1>
+            <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              {crmSubTab === 'pipeline'
+                ? "Gestisci l'acquisizione e le trattative dei nuovi contatti."
+                : 'Segnala attività con siti vecchi, non a norma o social da migliorare per proporre i nostri servizi.'}
+            </p>
+          </div>
+
+          {/* Sub-Tab Switcher */}
+          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', gap: '4px' }}>
+            <button
+              type="button"
+              onClick={() => setCrmSubTab('pipeline')}
+              style={{
+                padding: '0.45rem 0.95rem',
+                borderRadius: '7px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                background: crmSubTab === 'pipeline' ? 'var(--accent-primary)' : 'transparent',
+                color: crmSubTab === 'pipeline' ? '#0f172a' : 'var(--text-secondary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>🤝 Pipeline Lead</span>
+              <span style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '10px', background: crmSubTab === 'pipeline' ? 'rgba(0,0,0,0.18)' : 'var(--bg-elevated)' }}>
+                {leads.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCrmSubTab('opportunities')}
+              style={{
+                padding: '0.45rem 0.95rem',
+                borderRadius: '7px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                background: crmSubTab === 'opportunities' ? '#10b981' : 'transparent',
+                color: crmSubTab === 'opportunities' ? '#ffffff' : 'var(--text-secondary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>🎯 Opportunità</span>
+              <span style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '10px', background: crmSubTab === 'opportunities' ? 'rgba(0,0,0,0.22)' : 'var(--bg-elevated)' }}>
+                {activeOpportunitiesCount}
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} style={{ fontFamily: 'inherit', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.85rem' }}>
-            <option value="ALL">Tutti i Brand</option>
-            <option value="ShinyUp">ShinyUp</option>
-            <option value="Daphlab">Daphlab</option>
-          </select>
+        {crmSubTab === 'pipeline' && (
+          <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} style={{ fontFamily: 'inherit', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.85rem' }}>
+              <option value="ALL">Tutti i Brand</option>
+              <option value="ShinyUp">ShinyUp</option>
+              <option value="Daphlab">Daphlab</option>
+            </select>
 
-          <select value={userFilter} onChange={e => setUserFilter(e.target.value)} style={{ fontFamily: 'inherit', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.85rem' }}>
-            <option value="ALL">Tutti i Commerciali</option>
-            {users.map(u => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
+            <select value={userFilter} onChange={e => setUserFilter(e.target.value)} style={{ fontFamily: 'inherit', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.85rem' }}>
+              <option value="ALL">Tutti i Commerciali</option>
+              {users.map(u => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </select>
 
-          <button onClick={() => setEditingLead({})} style={{ padding: '0.5rem 1rem', background: 'var(--accent-primary)', border: 'none', color: '#fff', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
-            + Nuovo Lead
-          </button>
-        </div>
+            <button onClick={() => setEditingLead({})} style={{ padding: '0.5rem 1rem', background: 'var(--accent-primary)', border: 'none', color: '#0f172a', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
+              + Nuovo Lead
+            </button>
+          </div>
+        )}
       </div>
+
+      {crmSubTab === 'opportunities' ? (
+        <OpportunitiesView
+          opportunities={opportunities}
+          users={users}
+          currentUser={currentUser}
+          onOpportunityCreated={(created) => setOpportunities(prev => [created, ...prev])}
+          onOpportunityUpdated={(updated) => setOpportunities(prev => prev.map(o => o.id === updated.id ? updated : o))}
+          onOpportunityDeleted={(id) => setOpportunities(prev => prev.filter(o => o.id !== id))}
+          onPromoteToLead={(createdLead) => setLeads(prev => [createdLead, ...prev])}
+        />
+      ) : (
+        <>
 
       {/* KPI Summary */}
       <div style={{ padding: '1rem 2rem', display: 'flex', gap: '1.5rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
@@ -321,6 +403,8 @@ export default function CRMTab({ users = [], currentUser }) {
           onDelete={(id) => setLeads(prev => prev.filter(l => l.id !== id))}
           onConvertToClient={handleConvertToClient}
         />
+      )}
+        </>
       )}
     </div>
   );

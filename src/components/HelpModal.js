@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.57.0 — Nuova Sezione &quot;🎯 Opportunità&quot; nel Tab Commerciale CRM</h4>
+                <ul style={noteUlStyle}>
+                  <li>🎯 <strong>Radar Opportunità Commerciali:</strong> Nuovo sotto-tab dedicato in <em>🤝 Commerciale &gt; 🎯 Opportunità</em> per raccogliere tutte le potenziali aziende/attività da contattare prima che entrino in trattativa.</li>
+                  <li>🚩 <strong>Flag Rapidi Sito, GDPR &amp; Social (+ Flag Personalizzati):</strong> Segnala con un click criticità e spunti come <em>🕸️ Sito vecchio</em>, <em>📱 Sito fatto male</em>, <em>⚖️ Non a norma (GDPR/Cookie)</em>, <em>🔓 No HTTPS</em>, <em>📉 Social pessimi</em>, <em>⏸️ Social fermi</em>, <em>📢 Nessuna ADV</em>, <em>🛒 E-commerce</em> o crea flag su misura.</li>
+                  <li>💼 <strong>Servizi da Proporre, Link Diretti &amp; Note:</strong> Salva sito web, profilo Instagram/Facebook, contatti, priorità (🔥 Alta / 🟡 Media / 🟢 Bassa), servizi da proporre e note dettagliate, filtrabili in Vista Schede o Vista Tabella compatta.</li>
+                  <li>🚀 <strong>Promozione Istantanea in Pipeline Lead:</strong> Quando sei pronto a contattare un&apos;attività, clicca <em>🚀 In Lead</em> per trasformarla automaticamente in un Lead della Pipeline commerciale portando con sé tutti i flag, i link e le note!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.56.0 — Storie in Evidenza Instagram Completamente Editabili (Testi, Copertine &amp; Slide)</h4>
                 <ul style={noteUlStyle}>
                   <li>🖼️ <strong>Copertine Personalizzate per Ogni Storia in Evidenza:</strong> Carica qualsiasi immagine di copertina personalizzata per ciascuna bolla, oppure scegli liberamente icona, colore sfondo e colore icona (non più bloccate su un unico tema cromatico).</li>
