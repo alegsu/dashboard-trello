@@ -36,9 +36,16 @@ export async function GET(request, { params }) {
       if (kind === 'avatar') {
         rawUrl = feed.avatarUrl;
       } else {
-        const idx = parseInt(kind.replace('hl_', ''), 10);
         const hls = safeParseHighlights(feed.highlights);
-        rawUrl = hls[idx]?.coverUrl || null;
+        const slideMatch = kind.match(/^hl_(\d+)_s_(\d+)$/);
+        if (slideMatch) {
+          const hIdx = parseInt(slideMatch[1], 10);
+          const sIdx = parseInt(slideMatch[2], 10);
+          rawUrl = hls[hIdx]?.slides?.[sIdx]?.imageUrl || null;
+        } else {
+          const idx = parseInt(kind.replace('hl_', ''), 10);
+          rawUrl = hls[idx]?.coverUrl || null;
+        }
       }
     } else {
       const post = await prisma.instagramFeedPost.findUnique({

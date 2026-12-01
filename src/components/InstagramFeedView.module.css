@@ -275,8 +275,18 @@
   font-size: 12px;
   font-weight: 600;
   flex: none;
-  max-width: 76px;
+  max-width: 78px;
   text-align: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  position: relative;
+}
+
+.hl:hover .hlRing {
+  transform: scale(1.04);
 }
 
 .hlRing {
@@ -287,7 +297,133 @@
   border: 1px solid var(--ig-line);
   background: var(--ig-hl);
   display: block;
+  transition: transform 0.15s ease;
+  position: relative;
 }
+
+.hlRingActive {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--ig-bg), var(--ig-bg)) padding-box,
+    linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888) border-box;
+}
+
+.hlSlideCount {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  background: var(--ig-blue);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ig-bg);
+}
+
+/* Story Viewer Modal */
+.storyBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.88);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.storyFrame {
+  position: relative;
+  height: min(90vh, 760px);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  background: #111;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+}
+
+.storyBars {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  z-index: 5;
+}
+
+.storyBar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.32);
+  overflow: hidden;
+}
+
+.storyBarFill {
+  height: 100%;
+  background: #ffffff;
+  width: 100%;
+}
+
+.storyHeader {
+  position: absolute;
+  top: 20px;
+  left: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.storyImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.storyCaption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 20px;
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 38%;
+  overflow-y: auto;
+}
+
+.storyTapLeft,
+.storyTapRight {
+  position: absolute;
+  top: 64px;
+  bottom: 0;
+  width: 35%;
+  z-index: 4;
+  cursor: pointer;
+}
+
+.storyTapLeft { left: 0; }
+.storyTapRight { right: 0; }
 
 .hlImg {
   width: 100%;

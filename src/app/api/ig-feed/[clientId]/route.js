@@ -92,15 +92,32 @@ export async function PUT(request, { params }) {
 
       const normalized = (Array.isArray(body.highlights) ? body.highlights : []).map((h, idx) => {
         const id = h.id || `hl_${Date.now()}_${idx}`;
+        const prevHl = prevById.get(id);
         let coverUrl = h.coverUrl || null;
         if (coverUrl && coverUrl.startsWith('/api/ig-feed/media/')) {
-          coverUrl = prevById.get(id)?.coverUrl || null;
+          coverUrl = prevHl?.coverUrl || null;
         }
+        const prevSlidesById = new Map((Array.isArray(prevHl?.slides) ? prevHl.slides : []).map(s => [s.id, s]));
+        const slides = (Array.isArray(h.slides) ? h.slides : []).map((s, sIdx) => {
+          const sId = s.id || `sl_${Date.now()}_${idx}_${sIdx}`;
+          let imageUrl = s.imageUrl || null;
+          if (imageUrl && imageUrl.startsWith('/api/ig-feed/media/')) {
+            imageUrl = prevSlidesById.get(sId)?.imageUrl || null;
+          }
+          return {
+            id: sId,
+            text: String(s.text || ''),
+            imageUrl
+          };
+        });
         return {
           id,
           label: String(h.label || '').slice(0, 30),
           icon: String(h.icon || 'sparkles'),
-          coverUrl
+          bgColor: String(h.bgColor || '#f2e8da'),
+          iconColor: String(h.iconColor || '#7a5a42'),
+          coverUrl,
+          slides
         };
       });
       updateData.highlights = JSON.stringify(normalized);

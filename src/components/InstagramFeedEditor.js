@@ -106,6 +106,12 @@ export default function InstagramFeedEditor({
   const [profileDraft, setProfileDraft] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Story Highlights Editor & Viewer
+  const [editingHighlight, setEditingHighlight] = useState(null);
+  const [savingHighlight, setSavingHighlight] = useState(false);
+  const [uploadingHlMedia, setUploadingHlMedia] = useState(false);
+  const [storyViewer, setStoryViewer] = useState(null); // { highlight, slideIndex }
+
   // Upload state
   const [uploading, setUploading] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
@@ -773,11 +779,204 @@ export default function InstagramFeedEditor({
       followingCount: feed.followingCount || '0',
       bilingual: Boolean(feed.bilingual),
       aiTonePrompt: feed.aiTonePrompt || '',
-      highlights: (feed.highlights || []).map(h => ({ ...h })),
+      highlights: (feed.highlights || []).map(h => ({
+        ...h,
+        bgColor: h.bgColor || '#f2e8da',
+        iconColor: h.iconColor || '#7a5a42',
+        coverPreview: h.coverUrl || null,
+        slides: (h.slides || []).map(s => ({ ...s }))
+      })),
       newAvatarUrl: undefined,
       avatarPreview: feed.avatarSrc
     });
     setShowProfileModal(true);
+  };
+
+  // Upload custom cover photo for a highlight inside Profile Modal
+  const handleProfileHlCoverUpload = async (idx, file) => {
+    if (!file || !feed) return;
+    try {
+      setSaveStatus('Caricamento copertina…');
+      const blob = await resizeImageToBlob(file, 400, 0.86);
+      const uploaded = await uploadIgMedia(blob, `hl_cover_${Date.now()}.jpg`, `${feed.clientId}/hl`);
+      const preview = URL.createObjectURL(blob);
+      setProfileDraft(p => ({
+        ...p,
+        highlights: p.highlights.map((x, i) => (i === idx ? { ...x, coverUrl: uploaded.url, coverPreview: preview } : x))
+      }));
+      setSaveStatus('Salvato in bozza');
+      showToast('Copertina caricata — clicca Salva Profilo');
+    } catch (e) {
+      showToast(e.message || 'Errore caricamento copertina');
+    }
+  };
+
+  // Direct Highlight Editor (click on any highlight bubble or "+ In evidenza")
+  const openHighlightEditor = (hl) => {
+    setEditingHighlight({
+      id: hl.id,
+      label: hl.label || '',
+      icon: hl.icon || 'sparkles',
+      bgColor: hl.bgColor || '#f2e8da',
+      iconColor: hl.iconColor || '#7a5a42',
+      coverUrl: hl.coverUrl || null,
+      coverPreview: hl.coverUrl || null,
+      slides: (hl.slides || []).map(s => ({ ...s, previewUrl: s.imageUrl || null })),
+      isNew: false
+    });
+  };
+
+  const openNewHighlightEditor = () => {
+    setEditingHighlight({
+      id: `hl_${Date.now()}`,
+      label: '',
+      icon: 'sparkles',
+      bgColor: '#e8eef5',
+      iconColor: '#1f2937',
+      coverUrl: null,
+      coverPreview: null,
+      slides: [],
+      isNew: true
+    });
+  };
+
+  const handleEditingHlCoverUpload = async (file) => {
+    if (!file || !feed) return;
+    setUploadingHlMedia(true);
+    try {
+      const blob = await resizeImageToBlob(file, 400, 0.86);
+      const uploaded = await uploadIgMedia(blob, `hl_cover_${Date.now()}.jpg`, `${feed.clientId}/hl`);
+      const preview = URL.createObjectURL(blob);
+      setEditingHighlight(prev => prev ? ({ ...prev, coverUrl: uploaded.url, coverPreview: preview }) : prev);
+      showToast('Immagine di copertina caricata ✓');
+    } catch (e) {
+      showToast(e.message || 'Errore caricamento copertina');
+    } finally {
+      setUploadingHlMedia(false);
+    }
+  };
+
+  const handleEditingHlSlidesUpload = async (fileList) => {
+    if (!fileList || !fileList.length || !feed) return;
+    const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    setUploadingHlMedia(true);
+    try {
+      const added = [];
+      for (const file of files) {
+        const blob = await resizeImageToBlob(file, 1080, 0.85);
+        const uploaded = await uploadIgMedia(blob, `hl_slide_${Date.now()}.jpg`, `${feed.clientId}/hl-slides`);
+        const preview = URL.createObjectURL(blob);
+        added.push({
+          id: `sl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          imageUrl: uploaded.url,
+          previewUrl: preview,
+          text: ''
+        });
+      }
+      setEditingHighlight(prev => prev ? ({
+        ...prev,
+        slides: [...(prev.slides || []), ...added]
+      }) : prev);
+      showToast(`${added.length} ${added.length === 1 ? 'immagine aggiunta' : 'immagini aggiunte'} alla storia ✓`);
+    } catch (e) {
+      showToast(e.message || 'Errore caricamento immagini storia');
+    } finally {
+      setUploadingHlMedia(false);
+    }
+  };
+
+  const saveEditingHighlight = async () => {
+    if (!feed || !editingHighlight) return;
+    const label = editingHighlight.label.trim() || 'In evidenza';
+    setSavingHighlight(true);
+    try {
+      const cleanHl = {
+        id: editingHighlight.id,
+        label,
+        icon: editingHighlight.icon || 'sparkles',
+        bgColor: editingHighlight.bgColor || '#f2e8da',
+        iconColor: editingHighlight.iconColor || '#7a5a42',
+        coverUrl: editingHighlight.coverUrl || null,
+        slides: (editingHighlight.slides || []).map(s => ({
+          id: s.id,
+          imageUrl: s.imageUrl || null,
+          text: s.text || ''
+        }))
+      };
+      const existingList = feed.highlights || [];
+      const exists = existingList.some(h => h.id === cleanHl.id);
+      const nextHighlights = exists
+        ? existingList.map(h => (h.id === cleanHl.id ? cleanHl : h))
+        : [...existingList, cleanHl];
+
+      const res = await fetch(`/api/ig-feed/${feed.clientId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ highlights: nextHighlights })
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        setFeed(data);
+        setEditingHighlight(null);
+        showToast('Storia in evidenza salvata ✓');
+      } else {
+        showToast(data.error || 'Errore salvataggio storia');
+      }
+    } catch {
+      showToast('Errore salvataggio storia');
+    } finally {
+      setSavingHighlight(false);
+    }
+  };
+
+  const deleteEditingHighlight = async () => {
+    if (!feed || !editingHighlight) return;
+    if (editingHighlight.isNew) {
+      setEditingHighlight(null);
+      return;
+    }
+    if (!window.confirm(`Eliminare la storia in evidenza "${editingHighlight.label}"?`)) return;
+    setSavingHighlight(true);
+    try {
+      const nextHighlights = (feed.highlights || []).filter(h => h.id !== editingHighlight.id);
+      const res = await fetch(`/api/ig-feed/${feed.clientId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ highlights: nextHighlights })
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        setFeed(data);
+        setEditingHighlight(null);
+        showToast('Storia in evidenza eliminata');
+      }
+    } catch {
+      showToast('Errore eliminazione');
+    } finally {
+      setSavingHighlight(false);
+    }
+  };
+
+  const moveEditingHighlight = async (delta) => {
+    if (!feed || !editingHighlight || editingHighlight.isNew) return;
+    const list = [...(feed.highlights || [])];
+    const idx = list.findIndex(h => h.id === editingHighlight.id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    try {
+      const res = await fetch(`/api/ig-feed/${feed.clientId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ highlights: list })
+      });
+      const data = await res.json();
+      if (res.ok && data.id) {
+        setFeed(data);
+        showToast('Ordine aggiornato ✓');
+      }
+    } catch {}
   };
 
   const handleAvatarFile = async (file) => {
@@ -1150,43 +1349,63 @@ export default function InstagramFeedEditor({
             <div className={styles.hls}>
               {(feed.highlights || []).map((hl) => {
                 const icDef = HIGHLIGHT_ICONS[hl.icon] || HIGHLIGHT_ICONS.sparkles;
+                const slideCount = hl.slides?.length || 0;
                 return (
-                  <div key={hl.id} className={styles.hl}>
-                    <span className={styles.hlRing}>
+                  <button
+                    key={hl.id}
+                    type="button"
+                    className={styles.hl}
+                    onClick={() => {
+                      if (isAgency) {
+                        openHighlightEditor(hl);
+                      } else {
+                        setStoryViewer({ highlight: hl, slideIndex: 0 });
+                      }
+                    }}
+                    title={isAgency ? `Modifica storia "${hl.label}" (testo, copertina e slide)` : `Apri storia "${hl.label}"`}
+                  >
+                    <span className={`${styles.hlRing} ${slideCount > 0 ? styles.hlRingActive : ''}`}>
                       {hl.coverUrl ? (
                         <img className={styles.hlImg} src={hl.coverUrl} alt={hl.label} />
                       ) : (
-                        <i className={styles.hlCov}>
+                        <i
+                          className={styles.hlCov}
+                          style={{
+                            background: hl.bgColor || '#f2e8da',
+                            color: hl.iconColor || '#7a5a42'
+                          }}
+                        >
                           <svg
                             width="26"
                             height="26"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
-                            strokeWidth="1.2"
+                            strokeWidth="1.4"
                             strokeLinecap="round"
                             strokeLinejoin="round"
                             dangerouslySetInnerHTML={{ __html: icDef.svg }}
                           />
                         </i>
                       )}
+                      {slideCount > 0 && <span className={styles.hlSlideCount}>{slideCount}</span>}
                     </span>
                     <span className={styles.hlLabel}>{hl.label}</span>
-                  </div>
+                  </button>
                 );
               })}
               {isAgency && (
                 <button
                   type="button"
                   className={styles.hl}
-                  style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--ig-mut)' }}
-                  onClick={openProfileEditor}
-                  title="Gestisci Storie in Evidenza"
+                  style={{ color: 'var(--ig-mut)' }}
+                  onClick={openNewHighlightEditor}
+                  title="Aggiungi nuova Storia in Evidenza"
                 >
                   <span className={styles.hlRing} style={{ display: 'grid', placeItems: 'center', borderStyle: 'dashed' }}>
                     <Plus size={20} />
                   </span>
-                  <span className={styles.hlLabel}>In evidenza</span>
+                  <span className={styles.hlLabel}>Nuova</span>
                 </button>
               )}
             </div>
@@ -1935,7 +2154,9 @@ export default function InstagramFeedEditor({
             {/* Highlights Editor */}
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--ig-mut)' }}>Storie in Evidenza (Highlights)</label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--ig-mut)' }}>
+                  Storie in Evidenza (testo, foto copertina o colore/icona)
+                </label>
                 <button
                   type="button"
                   className={styles.btn}
@@ -1943,7 +2164,10 @@ export default function InstagramFeedEditor({
                   onClick={() =>
                     setProfileDraft(p => ({
                       ...p,
-                      highlights: [...p.highlights, { id: `hl_${Date.now()}`, label: 'Nuovo', icon: 'sparkles', coverUrl: null }]
+                      highlights: [
+                        ...p.highlights,
+                        { id: `hl_${Date.now()}`, label: 'Nuova', icon: 'sparkles', bgColor: '#e8eef5', iconColor: '#1f2937', coverUrl: null, coverPreview: null, slides: [] }
+                      ]
                     }))
                   }
                 >
@@ -1951,57 +2175,134 @@ export default function InstagramFeedEditor({
                 </button>
               </div>
               {profileDraft.highlights.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--ig-mut)' }}>Nessuna storia in evidenza configurata.</div>
+                <div style={{ fontSize: 12, color: 'var(--ig-mut)' }}>
+                  Nessuna storia in evidenza. Aggiungine una qui o cliccando &quot;+ Nuova&quot; sotto la bio.
+                </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {profileDraft.highlights.map((h, idx) => (
-                    <div key={h.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <input
-                        className={styles.input}
-                        style={{ flex: 1 }}
-                        value={h.label}
-                        placeholder="Etichetta"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setProfileDraft(p => ({
-                            ...p,
-                            highlights: p.highlights.map((x, i) => (i === idx ? { ...x, label: val } : x))
-                          }));
-                        }}
-                      />
-                      <select
-                        className={styles.input}
-                        style={{ width: 150 }}
-                        value={h.icon || 'sparkles'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setProfileDraft(p => ({
-                            ...p,
-                            highlights: p.highlights.map((x, i) => (i === idx ? { ...x, icon: val } : x))
-                          }));
-                        }}
-                      >
-                        {Object.entries(HIGHLIGHT_ICONS).map(([k, v]) => (
-                          <option key={k} value={k}>{v.label}</option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className={styles.mvBtn}
-                        style={{ color: '#ed4956' }}
-                        onClick={() =>
-                          setProfileDraft(p => ({
-                            ...p,
-                            highlights: p.highlights.filter((_, i) => i !== idx)
-                          }))
-                        }
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {profileDraft.highlights.map((h, idx) => {
+                    const icDef = HIGHLIGHT_ICONS[h.icon] || HIGHLIGHT_ICONS.sparkles;
+                    return (
+                      <div key={h.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 8, borderRadius: 8, border: '1px solid var(--ig-line)', background: 'var(--ig-hl)', flexWrap: 'wrap' }}>
+                        {/* Mini Preview */}
+                        <div style={{ width: 38, height: 38, borderRadius: '50%', overflow: 'hidden', border: '1px solid var(--ig-line)', flexShrink: 0, display: 'grid', placeItems: 'center', background: h.bgColor || '#f2e8da', color: h.iconColor || '#7a5a42' }}>
+                          {h.coverPreview ? (
+                            <img src={h.coverPreview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" dangerouslySetInnerHTML={{ __html: icDef.svg }} />
+                          )}
+                        </div>
+
+                        <input
+                          className={styles.input}
+                          style={{ flex: '1 1 120px' }}
+                          value={h.label}
+                          placeholder="Titolo storia…"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setProfileDraft(p => ({
+                              ...p,
+                              highlights: p.highlights.map((x, i) => (i === idx ? { ...x, label: val } : x))
+                            }));
+                          }}
+                        />
+
+                        {/* Upload Custom Image */}
+                        <label className={styles.btn} style={{ minHeight: 30, padding: '4px 8px', fontSize: 12, cursor: 'pointer' }} title="Carica immagine di copertina">
+                          <ImageIcon size={13} />
+                          <span>{h.coverPreview ? 'Cambia foto' : 'Foto'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => handleProfileHlCoverUpload(idx, e.target.files?.[0])}
+                          />
+                        </label>
+
+                        {h.coverPreview ? (
+                          <button
+                            type="button"
+                            className={styles.smallAction}
+                            style={{ color: '#ed4956' }}
+                            onClick={() =>
+                              setProfileDraft(p => ({
+                                ...p,
+                                highlights: p.highlights.map((x, i) => (i === idx ? { ...x, coverUrl: null, coverPreview: null } : x))
+                              }))
+                            }
+                            title="Rimuovi foto e usa icona"
+                          >
+                            Usa icona
+                          </button>
+                        ) : (
+                          <>
+                            <select
+                              className={styles.input}
+                              style={{ width: 118, padding: '6px' }}
+                              value={h.icon || 'sparkles'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProfileDraft(p => ({
+                                  ...p,
+                                  highlights: p.highlights.map((x, i) => (i === idx ? { ...x, icon: val } : x))
+                                }));
+                              }}
+                            >
+                              {Object.entries(HIGHLIGHT_ICONS).map(([k, v]) => (
+                                <option key={k} value={k}>{v.label}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="color"
+                              value={h.bgColor || '#f2e8da'}
+                              title="Colore sfondo"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProfileDraft(p => ({
+                                  ...p,
+                                  highlights: p.highlights.map((x, i) => (i === idx ? { ...x, bgColor: val } : x))
+                                }));
+                              }}
+                              style={{ width: 28, height: 28, border: 0, padding: 0, cursor: 'pointer', background: 'none' }}
+                            />
+                            <input
+                              type="color"
+                              value={h.iconColor || '#7a5a42'}
+                              title="Colore icona"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProfileDraft(p => ({
+                                  ...p,
+                                  highlights: p.highlights.map((x, i) => (i === idx ? { ...x, iconColor: val } : x))
+                                }));
+                              }}
+                              style={{ width: 28, height: 28, border: 0, padding: 0, cursor: 'pointer', background: 'none' }}
+                            />
+                          </>
+                        )}
+
+                        <button
+                          type="button"
+                          className={styles.mvBtn}
+                          style={{ color: '#ed4956' }}
+                          onClick={() =>
+                            setProfileDraft(p => ({
+                              ...p,
+                              highlights: p.highlights.filter((_, i) => i !== idx)
+                            }))
+                          }
+                          title="Elimina storia"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+              <div style={{ fontSize: 11, color: 'var(--ig-mut)', marginTop: 6 }}>
+                💡 Suggerimento: clicca direttamente su qualsiasi bolla delle Storie in Evidenza nel profilo per aggiungere anche le singole slide (immagini + testi)!
+              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -2129,6 +2430,338 @@ export default function InstagramFeedEditor({
           </div>
         </div>
       )}
+
+      {/* HIGHLIGHT EDITOR MODAL (Agency Only: Cover Image, Title, Colors & Story Slides) */}
+      {isAgency && editingHighlight && (
+        <div className={styles.modalBackdrop} onClick={() => setEditingHighlight(null)}>
+          <div className={styles.modalBox} style={{ width: 620 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>
+                ✨ {editingHighlight.isNew ? 'Nuova Storia in Evidenza' : `Modifica Storia: ${editingHighlight.label || 'Senza titolo'}`}
+              </h3>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {!editingHighlight.isNew && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.mvBtn}
+                      onClick={() => moveEditingHighlight(-1)}
+                      title="Sposta a sinistra"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mvBtn}
+                      onClick={() => moveEditingHighlight(1)}
+                      title="Sposta a destra"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      style={{ minHeight: 30, padding: '4px 10px', fontSize: 12 }}
+                      onClick={() => {
+                        const previewHl = {
+                          ...editingHighlight,
+                          coverUrl: editingHighlight.coverPreview || editingHighlight.coverUrl,
+                          slides: (editingHighlight.slides || []).map(s => ({ ...s, imageUrl: s.previewUrl || s.imageUrl }))
+                        };
+                        setStoryViewer({ highlight: previewHl, slideIndex: 0 });
+                      }}
+                    >
+                      <Play size={12} /> Anteprima
+                    </button>
+                  </>
+                )}
+                <button type="button" className={styles.mvBtn} onClick={() => setEditingHighlight(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Cover & Title Row */}
+            <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: 12, borderRadius: 10, background: 'var(--ig-hl)', border: '1px solid var(--ig-line)', marginBottom: 16, flexWrap: 'wrap' }}>
+              <div style={{ display: 'grid', justifyItems: 'center', gap: 6 }}>
+                <span className={styles.hlRing} style={{ width: 74, height: 74 }}>
+                  {editingHighlight.coverPreview ? (
+                    <img className={styles.hlImg} src={editingHighlight.coverPreview} alt="" />
+                  ) : (
+                    <i
+                      className={styles.hlCov}
+                      style={{ background: editingHighlight.bgColor || '#f2e8da', color: editingHighlight.iconColor || '#7a5a42' }}
+                    >
+                      <svg
+                        width="30"
+                        height="30"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        dangerouslySetInnerHTML={{ __html: (HIGHLIGHT_ICONS[editingHighlight.icon] || HIGHLIGHT_ICONS.sparkles).svg }}
+                      />
+                    </i>
+                  )}
+                </span>
+                <label className={`${styles.btn} ${styles.btnPri}`} style={{ minHeight: 28, padding: '4px 10px', fontSize: 11, cursor: 'pointer' }}>
+                  <Upload size={12} />
+                  <span>{editingHighlight.coverPreview ? 'Cambia Copertina' : 'Carica Copertina'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleEditingHlCoverUpload(e.target.files?.[0])}
+                  />
+                </label>
+                {editingHighlight.coverPreview && (
+                  <button
+                    type="button"
+                    className={styles.smallAction}
+                    style={{ color: '#ed4956' }}
+                    onClick={() => setEditingHighlight(prev => ({ ...prev, coverUrl: null, coverPreview: null }))}
+                  >
+                    Rimuovi foto
+                  </button>
+                )}
+              </div>
+
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div className={styles.field}>
+                  <label>Titolo sotto la bolla (testo)</label>
+                  <input
+                    className={styles.input}
+                    value={editingHighlight.label}
+                    maxLength={30}
+                    placeholder="es. Menu, Chi Siamo, Offerte, Recensioni…"
+                    onChange={(e) => setEditingHighlight(prev => ({ ...prev, label: e.target.value }))}
+                  />
+                </div>
+
+                {!editingHighlight.coverPreview && (
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div className={styles.field} style={{ flex: 1, marginBottom: 0 }}>
+                      <label>Icona (se senza foto)</label>
+                      <select
+                        className={styles.input}
+                        value={editingHighlight.icon || 'sparkles'}
+                        onChange={(e) => setEditingHighlight(prev => ({ ...prev, icon: e.target.value }))}
+                      >
+                        {Object.entries(HIGHLIGHT_ICONS).map(([k, v]) => (
+                          <option key={k} value={k}>{v.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={styles.field} style={{ marginBottom: 0 }}>
+                      <label>Sfondo</label>
+                      <input
+                        type="color"
+                        value={editingHighlight.bgColor || '#f2e8da'}
+                        onChange={(e) => setEditingHighlight(prev => ({ ...prev, bgColor: e.target.value }))}
+                        style={{ width: 42, height: 34, border: '1px solid var(--ig-line)', borderRadius: 6, padding: 2, cursor: 'pointer', background: 'var(--ig-bg)' }}
+                      />
+                    </div>
+                    <div className={styles.field} style={{ marginBottom: 0 }}>
+                      <label>Icona</label>
+                      <input
+                        type="color"
+                        value={editingHighlight.iconColor || '#7a5a42'}
+                        onChange={(e) => setEditingHighlight(prev => ({ ...prev, iconColor: e.target.value }))}
+                        style={{ width: 42, height: 34, border: '1px solid var(--ig-line)', borderRadius: 6, padding: 2, cursor: 'pointer', background: 'var(--ig-bg)' }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Slides inside the Highlight */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Slide / Contenuti della Storia ({editingHighlight.slides?.length || 0})</div>
+                  <div style={{ fontSize: 11, color: 'var(--ig-mut)' }}>
+                    Carica le immagini delle storie e scrivi il testo di ciascuna slide: il cliente potrà sfogliarle cliccando la bolla!
+                  </div>
+                </div>
+                <label className={`${styles.btn} ${styles.btnPri}`} style={{ minHeight: 30, padding: '5px 10px', fontSize: 12, cursor: 'pointer', flexShrink: 0 }}>
+                  <Plus size={14} />
+                  <span>{uploadingHlMedia ? 'Caricamento…' : 'Aggiungi Slide'}</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleEditingHlSlidesUpload(e.target.files)}
+                  />
+                </label>
+              </div>
+
+              {(!editingHighlight.slides || editingHighlight.slides.length === 0) ? (
+                <div style={{ padding: 18, textAlign: 'center', border: '1.5px dashed var(--ig-line)', borderRadius: 8, color: 'var(--ig-mut)', fontSize: 12 }}>
+                  Nessuna slide caricata. Puoi lasciare solo la copertina + titolo oppure aggiungere una o più immagini storia con testo.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto', paddingRight: 4 }}>
+                  {editingHighlight.slides.map((sl, sIdx) => (
+                    <div key={sl.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 8, borderRadius: 8, border: '1px solid var(--ig-line)', background: 'var(--ig-hl)' }}>
+                      <div style={{ width: 54, height: 96, borderRadius: 6, overflow: 'hidden', background: '#000', flexShrink: 0 }}>
+                        {(sl.previewUrl || sl.imageUrl) && (
+                          <img src={sl.previewUrl || sl.imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        )}
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ig-mut)', marginBottom: 4 }}>Slide {sIdx + 1} · Testo / Didascalia</div>
+                        <textarea
+                          className={styles.input}
+                          rows={3}
+                          value={sl.text || ''}
+                          placeholder="Scrivi il testo o le note da mostrare su questa storia…"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditingHighlight(prev => ({
+                              ...prev,
+                              slides: prev.slides.map((x, i) => (i === sIdx ? { ...x, text: val } : x))
+                            }));
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.mvBtn}
+                        style={{ color: '#ed4956' }}
+                        onClick={() =>
+                          setEditingHighlight(prev => ({
+                            ...prev,
+                            slides: prev.slides.filter((_, i) => i !== sIdx)
+                          }))
+                        }
+                        title="Elimina slide"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              {!editingHighlight.isNew ? (
+                <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={deleteEditingHighlight} disabled={savingHighlight}>
+                  <Trash2 size={14} /> Elimina Storia
+                </button>
+              ) : <span />}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className={styles.btn} onClick={() => setEditingHighlight(null)}>Annulla</button>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnPri}`}
+                  onClick={saveEditingHighlight}
+                  disabled={savingHighlight || uploadingHlMedia}
+                >
+                  {savingHighlight ? 'Salvataggio…' : 'Salva Storia'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* INSTAGRAM STORY VIEWER MODAL (Public Client & Agency Preview) */}
+      {storyViewer && storyViewer.highlight && (() => {
+        const hl = storyViewer.highlight;
+        const slides = hl.slides?.length
+          ? hl.slides
+          : [{ id: 'cover-only', imageUrl: hl.coverUrl, text: hl.label }];
+        const idx = Math.min(Math.max(0, storyViewer.slideIndex || 0), slides.length - 1);
+        const currentSlide = slides[idx];
+
+        return (
+          <div className={styles.storyBackdrop} onClick={() => setStoryViewer(null)}>
+            <button
+              type="button"
+              className={styles.navArrow}
+              disabled={idx <= 0}
+              onClick={(e) => { e.stopPropagation(); setStoryViewer(prev => ({ ...prev, slideIndex: Math.max(0, idx - 1) })); }}
+              aria-label="Slide precedente"
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <div className={styles.storyFrame} onClick={(e) => e.stopPropagation()}>
+              {/* Top Progress Bars */}
+              <div className={styles.storyBars}>
+                {slides.map((s, i) => (
+                  <div key={s.id || i} className={styles.storyBar}>
+                    <div className={styles.storyBarFill} style={{ width: i <= idx ? '100%' : '0%' }} />
+                  </div>
+                ))}
+              </div>
+
+              {/* Story Header */}
+              <div className={styles.storyHeader}>
+                <div className={styles.sav} style={{ width: 30, height: 30, border: '1px solid rgba(255,255,255,0.4)' }}>
+                  {hl.coverUrl ? (
+                    <img src={hl.coverUrl} alt="" />
+                  ) : (
+                    (hl.label || 'S')[0].toUpperCase()
+                  )}
+                </div>
+                <strong style={{ fontSize: 13, flex: 1 }}>{hl.label}</strong>
+                <span style={{ fontSize: 11, opacity: 0.8 }}>{idx + 1}/{slides.length}</span>
+                <button
+                  type="button"
+                  onClick={() => setStoryViewer(null)}
+                  style={{ background: 'rgba(0,0,0,0.4)', border: 0, color: '#fff', borderRadius: '50%', width: 28, height: 28, display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Slide Image */}
+              {currentSlide?.imageUrl ? (
+                <img className={styles.storyImg} src={currentSlide.imageUrl} alt={hl.label} />
+              ) : (
+                <div style={{ flex: 1, display: 'grid', placeItems: 'center', background: hl.bgColor || '#1f2937', color: hl.iconColor || '#fff', padding: 24, textAlign: 'center' }}>
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>{hl.label}</div>
+                    <div style={{ fontSize: 13, opacity: 0.8 }}>Nessuna immagine storia caricata</div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tap zones */}
+              <div
+                className={styles.storyTapLeft}
+                onClick={() => { if (idx > 0) setStoryViewer(prev => ({ ...prev, slideIndex: idx - 1 })); }}
+              />
+              <div
+                className={styles.storyTapRight}
+                onClick={() => {
+                  if (idx < slides.length - 1) setStoryViewer(prev => ({ ...prev, slideIndex: idx + 1 }));
+                  else setStoryViewer(null);
+                }}
+              />
+
+              {/* Slide Text Overlay */}
+              {currentSlide?.text?.trim() && (
+                <div className={styles.storyCaption}>{currentSlide.text}</div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={styles.navArrow}
+              disabled={idx >= slides.length - 1}
+              onClick={(e) => { e.stopPropagation(); setStoryViewer(prev => ({ ...prev, slideIndex: Math.min(slides.length - 1, idx + 1) })); }}
+              aria-label="Slide successiva"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Toast */}
       {toastMsg && <div className={styles.toast}>{toastMsg}</div>}

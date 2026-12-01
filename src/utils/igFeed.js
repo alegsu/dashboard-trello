@@ -52,9 +52,20 @@ export function serializeFeed(feed, { isPublic = false, shareToken = null } = {}
     id: h.id || `hl_${idx}`,
     label: h.label || '',
     icon: h.icon || 'sparkles',
+    bgColor: h.bgColor || '#f2e8da',
+    iconColor: h.iconColor || '#7a5a42',
     coverUrl: h.coverUrl
       ? (needsProxy(h.coverUrl) ? buildMediaProxyUrl(feed.id, `hl_${idx}`, { shareToken: tokenParam, v: feedVer }) : h.coverUrl)
       : null,
+    slides: Array.isArray(h.slides)
+      ? h.slides.map((s, sIdx) => ({
+          id: s.id || `sl_${idx}_${sIdx}`,
+          text: s.text || '',
+          imageUrl: s.imageUrl
+            ? (needsProxy(s.imageUrl) ? buildMediaProxyUrl(feed.id, `hl_${idx}_s_${sIdx}`, { shareToken: tokenParam, v: feedVer }) : s.imageUrl)
+            : null,
+        }))
+      : [],
   }));
 
   const posts = (feed.posts || []).map((p) => {

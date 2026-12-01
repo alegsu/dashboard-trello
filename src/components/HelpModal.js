@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.56.0 — Storie in Evidenza Instagram Completamente Editabili (Testi, Copertine &amp; Slide)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🖼️ <strong>Copertine Personalizzate per Ogni Storia in Evidenza:</strong> Carica qualsiasi immagine di copertina personalizzata per ciascuna bolla, oppure scegli liberamente icona, colore sfondo e colore icona (non più bloccate su un unico tema cromatico).</li>
+                  <li>✍️ <strong>Editor Diretto al Click + Slide Interne:</strong> Clicca direttamente su qualsiasi bolla nel profilo (o sul pulsante <em>+ Nuova</em>) per modificare titolo, ordine, immagine di copertina e aggiungere slide fotografiche interne con testi e didascalie dedicate.</li>
+                  <li>📱 <strong>Visualizzatore Storie Instagram 9:16:</strong> Nel link pubblico condiviso con il cliente (e nel pulsante <em>▶ Anteprima</em>) cliccando una Storia in Evidenza si apre il player verticale stile Instagram con barre di avanzamento, immagini e testi sovrapposti!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.55.0 — Editor &amp; Visualizzatore Feed Instagram Multi-Cliente con Condivisione</h4>
                 <ul style={noteUlStyle}>
                   <li>📸 <strong>Nuovo Tool &quot;Feed Instagram (Visuale)&quot; per Ogni Cliente:</strong> Accessibile dalla sezione <em>📅 Social &gt; 📸 Feed Instagram</em> oppure direttamente cliccando l&apos;icona <code>📸</code> accanto a qualsiasi cliente in Rubrica o Tabella Matrice!</li>
