@@ -5,7 +5,17 @@ export async function middleware(request) {
   const path = request.nextUrl.pathname;
   
   // Rotte pubbliche che non richiedono login
-  if (path === '/login' || path.startsWith('/api/auth') || path.startsWith('/api/inbound-email') || path.startsWith('/api/cron') || path.startsWith('/api/webhooks') || path.startsWith('/api/boats/download')) {
+  if (
+    path === '/login' ||
+    path.startsWith('/feed/') ||
+    path.startsWith('/api/auth') ||
+    path.startsWith('/api/inbound-email') ||
+    path.startsWith('/api/cron') ||
+    path.startsWith('/api/webhooks') ||
+    path.startsWith('/api/boats/download') ||
+    path.startsWith('/api/ig-feed/public') ||
+    path.startsWith('/api/ig-feed/media')
+  ) {
     return NextResponse.next();
   }
 

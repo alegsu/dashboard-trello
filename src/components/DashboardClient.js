@@ -16,6 +16,7 @@ import DocumentImportModal from './DocumentImportModal';
 import ClientNotebookModal from './ClientNotebookModal';
 import CardModal from './CardModal';
 import SocialCalendar from './SocialCalendar';
+import InstagramFeedEditor from './InstagramFeedEditor';
 import ArchiveView from './ArchiveView';
 import WelcomeToast from './WelcomeToast';
 import RogerMascot from './RogerMascot';
@@ -56,6 +57,8 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
   }, [initialBoards, currentUser]);
 
   const [view, setView] = useState(visibleBoards.length > 0 ? 'kanban' : 'settings'); 
+  const [socialSubView, setSocialSubView] = useState('calendar'); // 'calendar' | 'ig-feed'
+  const [igFeedClientId, setIgFeedClientId] = useState('');
   const [selectedBoardId, setSelectedBoardId] = useState(visibleBoards.length > 0 ? visibleBoards[0].id : '');
   const [isHydrated, setIsHydrated] = useState(false);
 
@@ -354,7 +357,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.54.0
+              v2.55.0
             </span>
           </div>
 
@@ -928,8 +931,11 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             <button onClick={() => { setIsMobileMenuOpen(false); setView('accesses'); }} className={styles.navButton} style={{ background: view === 'accesses' ? 'var(--accent-primary)' : 'transparent', color: view === 'accesses' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'accesses' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
               🔑 Accessi & Password
             </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+            <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('calendar'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'calendar' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'calendar' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
               📅 Calendario Social
+            </button>
+            <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('ig-feed'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'ig-feed' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'ig-feed' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'ig-feed' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+              📸 Feed Instagram
             </button>
             
             {(currentUser?.role === 'admin' || currentUser?.hasCrmAccess) && (
@@ -1012,10 +1018,68 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             />
           )}
           {view === 'clients' && (
-            <ClientsView clients={initialClients} cards={liveCards} members={initialMembers} onRefresh={handleRefresh} onOpenNotebook={setGlobalNotebookClient} />
+            <ClientsView
+              clients={initialClients}
+              cards={liveCards}
+              members={initialMembers}
+              onRefresh={handleRefresh}
+              onOpenNotebook={setGlobalNotebookClient}
+              onOpenIgFeed={(clientId) => {
+                setIgFeedClientId(clientId);
+                setSocialSubView('ig-feed');
+                setView('social');
+              }}
+            />
           )}
           {view === 'social' && (
-            <SocialCalendar clients={initialClients} users={initialMembers} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', padding: '0.6rem 1rem 0', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setSocialSubView('calendar')}
+                  style={{
+                    padding: '0.45rem 1rem',
+                    borderRadius: '8px',
+                    border: socialSubView === 'calendar' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                    background: socialSubView === 'calendar' ? 'var(--accent-primary)' : 'var(--bg-glass)',
+                    color: socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  📅 Calendario PED
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSocialSubView('ig-feed')}
+                  style={{
+                    padding: '0.45rem 1rem',
+                    borderRadius: '8px',
+                    border: socialSubView === 'ig-feed' ? '1px solid #e1306c' : '1px solid var(--border-color)',
+                    background: socialSubView === 'ig-feed' ? 'linear-gradient(135deg, #f58529, #dd2a7b, #8134af)' : 'var(--bg-glass)',
+                    color: socialSubView === 'ig-feed' ? '#ffffff' : 'var(--text-primary)',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  📸 Feed Instagram (Visuale)
+                </button>
+              </div>
+
+              {socialSubView === 'calendar' ? (
+                <SocialCalendar clients={initialClients} users={initialMembers} />
+              ) : (
+                <div style={{ padding: '0 0.8rem 1rem' }}>
+                  <InstagramFeedEditor
+                    mode="agency"
+                    clients={initialClients}
+                    initialClientId={igFeedClientId}
+                  />
+                </div>
+              )}
+            </div>
           )}
           {view === 'accesses' && (
             <AccessesView clients={initialClients} onRefresh={handleRefresh} />
@@ -1132,7 +1196,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.54.0
+              v2.55.0
             </div>
           </div>
         </div>

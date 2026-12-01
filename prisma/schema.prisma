@@ -202,6 +202,7 @@ model Client {
   collaborators User[]  @relation("ClientCollaborators")
   knowledgeNotes KnowledgeNote[]
   socialPosts SocialPost[]
+  instagramFeed InstagramFeed?
   
   openaiAssistantId   String?
   openaiVectorStoreId String?
@@ -389,4 +390,50 @@ model BoatUploadChunk {
   createdAt  DateTime @default(now())
 
   @@index([uploadId])
+}
+
+model InstagramFeed {
+  id             String              @id @default(cuid())
+  clientId       String              @unique
+  client         Client              @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  handle         String              @default("")
+  displayName    String              @default("")
+  category       String              @default("")
+  bio            String              @default("") @db.Text
+  website        String              @default("")
+  avatarUrl      String?             @db.Text
+  followersCount String              @default("0")
+  followingCount String              @default("0")
+  highlights     String?             @db.Text // JSON array of { id, label, icon, coverUrl }
+  bilingual      Boolean             @default(false)
+  aiTonePrompt   String?             @db.Text
+  shareToken     String              @unique @default(cuid())
+  shareEnabled   Boolean             @default(true)
+  shareMode      String              @default("APPROVE") // VIEW, APPROVE, COLLAB
+  posts          InstagramFeedPost[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+model InstagramFeedPost {
+  id             String        @id @default(cuid())
+  feedId         String
+  feed           InstagramFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  type           String        @default("post") // post, reel
+  showInGrid     Boolean       @default(true)
+  mediaUrl       String        @db.Text
+  thumbUrl       String?       @db.Text
+  posterUrl      String?       @db.Text
+  mediaMime      String?
+  caption        String        @default("") @db.Text
+  captionEn      String        @default("") @db.Text
+  location       String        @default("")
+  scheduledDate  DateTime?
+  approvalStatus String        @default("DRAFT") // DRAFT, PENDING, APPROVED, CHANGES
+  clientNote     String        @default("") @db.Text
+  order          Int           @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([feedId, order])
 }

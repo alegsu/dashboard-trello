@@ -40,7 +40,7 @@ export const getMemberServicesForClient = (client, memberName) => {
   return matched;
 };
 
-export default function ClientsView({ clients: initialClients, cards = [], members = [], onRefresh, onOpenNotebook }) {
+export default function ClientsView({ clients: initialClients, cards = [], members = [], onRefresh, onOpenNotebook, onOpenIgFeed }) {
   const [clients, setClients] = useState(initialClients);
   const [selectedClient, setSelectedClient] = useState(null);
   const [notebookModalClient, setNotebookModalClient] = useState(null);
@@ -823,6 +823,18 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
                     </div>
                   )}
                 </div>
+                {onOpenIgFeed && (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); onOpenIgFeed(c.id); }}
+                    style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.1rem', padding: '0 0.25rem', transition: 'transform 0.2s' }}
+                    title="Apri Editor Feed Instagram"
+                    onMouseOver={e => e.currentTarget.style.transform = 'scale(1.2)'}
+                    onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}
+                  >
+                    📸
+                  </button>
+                )}
                 <button 
                   onClick={(e) => { e.stopPropagation(); if (onOpenNotebook) onOpenNotebook(c); }}
                   style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.2rem', padding: '0 0.5rem', transition: 'transform 0.2s' }}
@@ -1841,6 +1853,22 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
                             >
                               ✏️ Scheda
                             </button>
+                            {onOpenIgFeed && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); onOpenIgFeed(client.id); }}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  fontSize: '1.05rem',
+                                  padding: '0.1rem 0.25rem'
+                                }}
+                                title="Apri Editor Feed Instagram"
+                              >
+                                📸
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); if (onOpenNotebook) onOpenNotebook(client); }}
@@ -2084,6 +2112,16 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
                             >
                               ✏️ Scheda
                             </button>
+                            {onOpenIgFeed && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); onOpenIgFeed(client.id); }}
+                                style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.05rem' }}
+                                title="Apri Editor Feed Instagram"
+                              >
+                                📸
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); if (onOpenNotebook) onOpenNotebook(client); }}

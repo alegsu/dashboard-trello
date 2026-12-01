@@ -150,6 +150,18 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.55.0 — Editor &amp; Visualizzatore Feed Instagram Multi-Cliente con Condivisione</h4>
+                <ul style={noteUlStyle}>
+                  <li>📸 <strong>Nuovo Tool &quot;Feed Instagram (Visuale)&quot; per Ogni Cliente:</strong> Accessibile dalla sezione <em>📅 Social &gt; 📸 Feed Instagram</em> oppure direttamente cliccando l&apos;icona <code>📸</code> accanto a qualsiasi cliente in Rubrica o Tabella Matrice!</li>
+                  <li>🎨 <strong>Anteprima Fedele all&apos;App Instagram (Chiaro &amp; Scuro):</strong> Configura per ciascun cliente foto profilo, <code>@handle</code>, categoria, bio, sito web, follower, Storie in Evidenza personalizzabili e griglia 3 colonne in formato moderno 3:4 (Post) e 9:16 (Reel).</li>
+                  <li>📤 <strong>Upload Multiplo Foto &amp; Video Reel MP4:</strong> Trascina foto (ottimizzate e ridimensionate automaticamente con miniature istantanee) e video Reel MP4/MOV fino a 100MB con estrazione automatica della copertina e player video integrato!</li>
+                  <li>🔀 <strong>Riordino Visuale Drag &amp; Drop (Desktop &amp; Mobile):</strong> Trascina liberamente le tessere della griglia per studiare l&apos;armonia cromatica del feed, passa da formato Post a Reel (con effetto camera drift o opzione <em>Solo Reel</em>) e imposta la data prevista di pubblicazione.</li>
+                  <li>🌐 <strong>Copy Bilingue (IT + EN) con Traduzione AI:</strong> Attiva la modalità bilingue per i clienti internazionali: scrivi il copy in italiano o inglese e l&apos;AI lo traduce automaticamente mantenendo tono di voce, hashtag, emoji e paragrafi!</li>
+                  <li>🔗 <strong>Link Pubblico di Condivisione &amp; Approvazione Cliente:</strong> Genera con un click un link pulito <code>/feed/...</code> senza login da inviare al cliente via WhatsApp o email, scegliendo i permessi: <em>👁️ Sola Visualizzazione</em>, <em>✅ Approva &amp; Commenta</em> o <em>✍️ Collaborativo Completo</em> (copy + riordino).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.54.0 — Ripristino & Potenziamento Archiviazione Automatica Colonna FATTO</h4>
                 <ul style={noteUlStyle}>
                   <li>🗄️ <strong>Archiviazione Automatica Riattivata:</strong> Ripristinato e blindato il sistema di pulizia automatica per le schede spostate nella colonna &quot;FATTO&quot; o &quot;Completato&quot;. Ora gira regolarmente sia tramite Cron notturno sia al caricamento periodico della piattaforma.</li>
