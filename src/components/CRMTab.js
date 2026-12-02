@@ -299,6 +299,9 @@ export default function CRMTab({ users = [], currentUser }) {
           onOpportunitiesPromoted={(newOpps) => {
             setOpportunities(prev => [...newOpps, ...prev]);
           }}
+          onOpportunitySynced={(updatedOpp) => {
+            setOpportunities(prev => prev.map(o => (o.id === updatedOpp.id ? updatedOpp : o)));
+          }}
         />
       ) : (
         <>

@@ -27,6 +27,7 @@ export async function POST(request) {
             reachable: Boolean(audit.reachable),
             httpStatus: audit.http_status,
             loadTimeMs: audit.load_time_ms,
+            technicalScore: audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0,
             opportunityScore: audit.opportunity_score || 0,
             opportunityLabel: audit.opportunity_label || 'Da verificare',
             normativaGrade: audit.normativa?.grade || 'nd',

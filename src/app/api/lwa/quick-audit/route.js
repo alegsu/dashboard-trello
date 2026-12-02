@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
-import { auditWebsite, deriveBrandNameFromAudit, normalizeUrl } from '@/utils/lwaAnalyzer';
+import { auditWebsite, computeGlobalOpportunityScore, deriveBrandNameFromAudit, normalizeUrl } from '@/utils/lwaAnalyzer';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -9,7 +9,7 @@ export const maxDuration = 60;
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { url, businessName = '', sector = '', city = '', includeWhois = true } = body;
+    const { url, businessName = '', sector = '', city = '', designRating = 'NONE', includeWhois = true } = body;
 
     if (!url || !String(url).trim()) {
       return NextResponse.json({ error: 'Inserisci un URL valido da analizzare' }, { status: 400 });
@@ -26,6 +26,15 @@ export async function POST(request) {
 
     const level2 = audit.whois && Object.keys(audit.whois).length > 0 ? { whois: audit.whois } : null;
 
+    const validDesign = ['NONE', 'MODERNO', 'DATATO', 'BRUTTO'].includes(designRating) ? designRating : 'NONE';
+    const techHealth = audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0;
+    const computed = computeGlobalOpportunityScore({
+      technicalScore: techHealth,
+      designRating: validDesign,
+      reachable: Boolean(audit.reachable),
+      hasWebsite: Boolean(normalized)
+    });
+
     const saved = await prisma.lwaLead.create({
       data: {
         campaignId: null, // Standalone single-site quick audit
@@ -38,8 +47,10 @@ export async function POST(request) {
         reachable: Boolean(audit.reachable),
         httpStatus: audit.http_status,
         loadTimeMs: audit.load_time_ms,
-        opportunityScore: audit.opportunity_score || 0,
-        opportunityLabel: audit.opportunity_label || 'Da verificare',
+        technicalScore: techHealth,
+        designRating: validDesign,
+        opportunityScore: computed.opportunityScore,
+        opportunityLabel: computed.opportunityLabel,
         normativaGrade: audit.normativa?.grade || 'nd',
         normativaScore: audit.normativa?.score || 0,
         cmsGrade: audit.cms?.grade || 'nd',

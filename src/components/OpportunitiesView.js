@@ -25,6 +25,7 @@ function FbIcon({ size = 13 }) {
 
 export const OPPORTUNITY_FLAGS = [
   // Sito & Normativa
+  { id: 'DESIGN_BRUTTO', label: 'Design brutto / non moderno', emoji: '🎨', group: 'web', color: '#e11d48' },
   { id: 'SITO_VECCHIO', label: 'Sito vecchio', emoji: '🕸️', group: 'web', color: '#f97316' },
   { id: 'SITO_MALE', label: 'Sito fatto male / non responsive', emoji: '📱', group: 'web', color: '#ef4444' },
   { id: 'SITO_ASSENTE', label: 'Nessun sito web', emoji: '🚫', group: 'web', color: '#dc2626' },
@@ -68,6 +69,25 @@ export const OPPORTUNITY_PRIORITIES = [
   { id: 'BASSA', label: '🟢 Bassa', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)' }
 ];
 
+export const DESIGN_RATING_OPTIONS = [
+  { id: 'NONE', label: '— Aspetto non valutato', short: '— Design', color: '#94a3b8', bg: 'rgba(148,163,184,0.14)', impact: '' },
+  { id: 'MODERNO', label: '✨ Bello / Moderno', short: '✨ Moderno', color: '#10b981', bg: 'rgba(16,185,129,0.16)', impact: '-15 opp.' },
+  { id: 'DATATO', label: '😐 Datato / Migliorabile', short: '😐 Datato', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', impact: '+25 opp.' },
+  { id: 'BRUTTO', label: '💀 Brutto / Obsoleto', short: '💀 Brutto', color: '#ef4444', bg: 'rgba(239,68,68,0.16)', impact: '+45 opp.' }
+];
+
+const DESIGN_MAP = Object.fromEntries(DESIGN_RATING_OPTIONS.map(d => [d.id, d]));
+
+function computeOppScoreFromDesign(technicalScore, designRating) {
+  const hasTech = technicalScore !== null && technicalScore !== undefined && !isNaN(Number(technicalScore));
+  const baseTech = hasTech ? Math.max(0, Math.min(100, Number(technicalScore))) : 60;
+  const techOpp = 100 - baseTech;
+  if (designRating === 'MODERNO') return Math.max(5, Math.min(100, techOpp - 15));
+  if (designRating === 'DATATO') return Math.max(45, Math.min(100, techOpp + 25));
+  if (designRating === 'BRUTTO') return Math.max(65, Math.min(100, techOpp + 45));
+  return hasTech ? techOpp : null;
+}
+
 const FLAG_MAP = Object.fromEntries(OPPORTUNITY_FLAGS.map(f => [f.id, f]));
 const STATUS_MAP = Object.fromEntries(OPPORTUNITY_STATUSES.map(s => [s.id, s]));
 const PRIORITY_MAP = Object.fromEntries(OPPORTUNITY_PRIORITIES.map(p => [p.id, p]));
@@ -109,6 +129,9 @@ function emptyDraft(currentUser) {
     status: 'NUOVA',
     flags: [],
     services: [],
+    designRating: 'NONE',
+    technicalScore: null,
+    opportunityScore: null,
     notes: '',
     spottedById: currentUser?.id || ''
   };
@@ -157,7 +180,7 @@ export default function OpportunitiesView({
     const high = active.filter(o => o.priority === 'ALTA').length;
     const toContact = active.filter(o => o.status === 'DA_CONTATTARE' || o.status === 'NUOVA').length;
     const webIssues = active.filter(o =>
-      (o.flags || []).some(f => ['SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS'].includes(f))
+      (o.flags || []).some(f => ['DESIGN_BRUTTO', 'SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS'].includes(f))
     ).length;
     const socialIssues = active.filter(o =>
       (o.flags || []).some(f => ['SOCIAL_PESSIMI', 'SOCIAL_FERMI', 'NO_SOCIAL', 'NO_ADV'].includes(f))
@@ -214,7 +237,7 @@ export default function OpportunitiesView({
       if (priorityFilter !== 'ALL' && o.priority !== priorityFilter) return false;
       if (brandFilter !== 'ALL' && o.brand !== brandFilter) return false;
       if (flagFilter === 'GROUP_WEB') {
-        if (!(o.flags || []).some(f => ['SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS', 'SEO_DEBOLE', 'ECOMMERCE'].includes(f))) return false;
+        if (!(o.flags || []).some(f => ['DESIGN_BRUTTO', 'SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS', 'SEO_DEBOLE', 'ECOMMERCE'].includes(f))) return false;
       } else if (flagFilter === 'GROUP_SOCIAL') {
         if (!(o.flags || []).some(f => ['SOCIAL_PESSIMI', 'SOCIAL_FERMI', 'NO_SOCIAL', 'NO_ADV', 'BRANDING', 'NEWSLETTER'].includes(f))) return false;
       } else if (flagFilter !== 'ALL') {
@@ -258,6 +281,9 @@ export default function OpportunitiesView({
       notes: opp.notes || '',
       flags: Array.isArray(opp.flags) ? [...opp.flags] : [],
       services: Array.isArray(opp.services) ? [...opp.services] : [],
+      designRating: opp.designRating || 'NONE',
+      technicalScore: opp.technicalScore ?? null,
+      opportunityScore: opp.opportunityScore ?? null,
       spottedById: opp.spottedById || ''
     });
   };
@@ -322,6 +348,41 @@ export default function OpportunitiesView({
       alert('Errore di connessione');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleQuickDesignChange = async (opp, newDesign) => {
+    const newScore = computeOppScoreFromDesign(opp.technicalScore, newDesign);
+    let nextFlags = Array.isArray(opp.flags) ? [...opp.flags] : [];
+    let nextServices = Array.isArray(opp.services) ? [...opp.services] : [];
+    if (newDesign === 'BRUTTO' || newDesign === 'DATATO') {
+      if (!nextFlags.includes('DESIGN_BRUTTO')) nextFlags.push('DESIGN_BRUTTO');
+      if (!nextServices.includes('Sito Web / Restyling')) nextServices.push('Sito Web / Restyling');
+    } else {
+      nextFlags = nextFlags.filter(f => f !== 'DESIGN_BRUTTO');
+    }
+    const nextPriority =
+      newScore !== null
+        ? (newScore >= 55 ? 'ALTA' : newScore >= 30 ? 'MEDIA' : 'BASSA')
+        : opp.priority;
+
+    try {
+      const res = await fetch(`/api/opportunities/${opp.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          designRating: newDesign,
+          opportunityScore: newScore,
+          priority: nextPriority,
+          flags: nextFlags,
+          services: nextServices
+        })
+      });
+      if (res.ok) {
+        onOpportunityUpdated?.(await res.json());
+      }
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -701,6 +762,63 @@ export default function OpportunitiesView({
                     </span>
                   </div>
 
+                  {/* Visual Score & Design Breakdown (Tecnico vs Estetica) */}
+                  {(() => {
+                    const dRating = opp.designRating || 'NONE';
+                    const dMeta = DESIGN_MAP[dRating] || DESIGN_MAP.NONE;
+                    const hasTech = opp.technicalScore !== null && opp.technicalScore !== undefined;
+                    const hasOpp = opp.opportunityScore !== null && opp.opportunityScore !== undefined;
+                    const siteQuality = hasOpp ? Math.max(0, 100 - opp.opportunityScore) : null;
+                    const isDesignPullDown = hasTech && opp.technicalScore >= 65 && (dRating === 'BRUTTO' || dRating === 'DATATO');
+
+                    return (
+                      <div style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: `1px solid ${isDesignPullDown ? 'rgba(239,68,68,0.45)' : 'var(--border-color)'}`, display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap', fontSize: '0.72rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            {hasTech && (
+                              <span style={{ fontWeight: 700, color: opp.technicalScore >= 70 ? '#10b981' : opp.technicalScore >= 45 ? '#f59e0b' : '#ef4444' }}>
+                                ⚙️ Tecnico {opp.technicalScore}/100
+                              </span>
+                            )}
+                            <select
+                              value={dRating}
+                              onChange={e => handleQuickDesignChange(opp, e.target.value)}
+                              title="Valutazione estetica / design del sito (incide sullo score)"
+                              style={{
+                                fontSize: '0.7rem',
+                                fontWeight: dRating !== 'NONE' ? 700 : 500,
+                                padding: '2px 6px',
+                                borderRadius: '6px',
+                                border: `1px solid ${dMeta.color}66`,
+                                background: dMeta.bg,
+                                color: dRating !== 'NONE' ? dMeta.color : 'var(--text-secondary)',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {DESIGN_RATING_OPTIONS.map(opt => (
+                                <option key={opt.id} value={opt.id} style={{ background: '#1e293b', color: '#fff' }}>
+                                  🎨 {opt.short}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {hasOpp && (
+                            <span style={{ fontWeight: 800, color: siteQuality >= 70 ? '#10b981' : siteQuality >= 45 ? '#f59e0b' : '#ef4444', whiteSpace: 'nowrap' }}>
+                              Sito {siteQuality}/100 · <span style={{ color: opp.opportunityScore >= 55 ? '#ef4444' : opp.opportunityScore >= 30 ? '#f59e0b' : '#10b981' }}>Opp. {opp.opportunityScore}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {isDesignPullDown && (
+                          <div style={{ fontSize: '0.7rem', color: '#fca5a5', background: 'rgba(239,68,68,0.12)', padding: '3px 7px', borderRadius: '5px', fontWeight: 600 }}>
+                            🎨 Tecnico OK ({opp.technicalScore}/100), ma penalizzato dal Design ({dMeta.short}) → alta leva restyling!
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* Flags */}
                   {opp.flags?.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
@@ -972,13 +1090,50 @@ export default function OpportunitiesView({
                 </div>
               </div>
 
-              {/* Brand / Priority / Status / SpottedBy */}
+              {/* Brand / Priority / Status / Design Rating */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.7rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Brand</label>
                   <select value={editing.brand} onChange={e => setEditing(p => ({ ...p, brand: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
                     <option value="ShinyUp">ShinyUp</option>
                     <option value="Daphlab">Daphlab</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>🎨 Aspetto / Design Sito</label>
+                  <select
+                    value={editing.designRating || 'NONE'}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setEditing(p => {
+                        const newScore = computeOppScoreFromDesign(p.technicalScore, val);
+                        let nextFlags = [...(p.flags || [])];
+                        let nextServices = [...(p.services || [])];
+                        if (val === 'BRUTTO' || val === 'DATATO') {
+                          if (!nextFlags.includes('DESIGN_BRUTTO')) nextFlags.push('DESIGN_BRUTTO');
+                          if (!nextServices.includes('Sito Web / Restyling')) nextServices.push('Sito Web / Restyling');
+                        } else {
+                          nextFlags = nextFlags.filter(f => f !== 'DESIGN_BRUTTO');
+                        }
+                        const nextPriority =
+                          newScore !== null
+                            ? (newScore >= 55 ? 'ALTA' : newScore >= 30 ? 'MEDIA' : 'BASSA')
+                            : p.priority;
+                        return {
+                          ...p,
+                          designRating: val,
+                          opportunityScore: newScore,
+                          priority: nextPriority,
+                          flags: nextFlags,
+                          services: nextServices
+                        };
+                      });
+                    }}
+                    style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: `1px solid ${(DESIGN_MAP[editing.designRating || 'NONE'] || DESIGN_MAP.NONE).color}`, background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontWeight: 600 }}
+                  >
+                    {DESIGN_RATING_OPTIONS.map(d => (
+                      <option key={d.id} value={d.id}>{d.label}{d.impact ? ` (${d.impact})` : ''}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -993,14 +1148,30 @@ export default function OpportunitiesView({
                     {OPPORTUNITY_STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Segnalata da</label>
-                  <select value={editing.spottedById} onChange={e => setEditing(p => ({ ...p, spottedById: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                    <option value="">-- Nessuno --</option>
-                    {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </select>
-                </div>
               </div>
+
+              {/* Live Score Preview inside Modal if Technical or Design score is set */}
+              {(editing.technicalScore !== null || editing.opportunityScore !== null || (editing.designRating && editing.designRating !== 'NONE')) && (() => {
+                const tech = editing.technicalScore;
+                const oppS = editing.opportunityScore;
+                const qual = oppS !== null && oppS !== undefined ? Math.max(0, 100 - oppS) : null;
+                const dMeta = DESIGN_MAP[editing.designRating || 'NONE'] || DESIGN_MAP.NONE;
+                const isPull = tech !== null && tech >= 65 && (editing.designRating === 'BRUTTO' || editing.designRating === 'DATATO');
+                return (
+                  <div style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: isPull ? 'rgba(239,68,68,0.1)' : 'var(--bg-secondary)', border: `1px solid ${isPull ? 'rgba(239,68,68,0.4)' : 'var(--border-color)'}`, fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <span>
+                      {tech !== null && <>⚙️ Salute Tecnica: <strong>{tech}/100</strong> · </>}
+                      🎨 Design: <strong style={{ color: dMeta.color }}>{dMeta.label}</strong>
+                      {isPull && <span style={{ color: '#fca5a5', marginLeft: 6 }}>(Tecnico OK, ma penalizzato dall&apos;estetica!)</span>}
+                    </span>
+                    {oppS !== null && (
+                      <strong style={{ color: oppS >= 55 ? '#ef4444' : oppS >= 30 ? '#f59e0b' : '#10b981' }}>
+                        Qualità Sito {qual}/100 · 🎯 Opp. {oppS}/100
+                      </strong>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Flags Section */}
               <div style={{ padding: '0.9rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>

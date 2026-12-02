@@ -53,7 +53,23 @@ function GradeBadge({ grade, score, summary }) {
   );
 }
 
-export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }) {
+const DESIGN_OPTIONS = [
+  { id: 'NONE', label: '— Valuta Design', badge: 'Non valutato', color: '#94a3b8', bg: 'rgba(148,163,184,0.14)', deltaText: '' },
+  { id: 'MODERNO', label: '✨ Bello / Moderno', badge: '✨ Moderno', color: '#10b981', bg: 'rgba(16,185,129,0.16)', deltaText: '-15 opp.' },
+  { id: 'DATATO', label: '😐 Datato / Migliorabile', badge: '😐 Datato', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', deltaText: '+25 opp.' },
+  { id: 'BRUTTO', label: '💀 Brutto / Obsoleto', badge: '💀 Brutto', color: '#ef4444', bg: 'rgba(239,68,68,0.16)', deltaText: '+45 opp.' }
+];
+const DESIGN_MAP = Object.fromEntries(DESIGN_OPTIONS.map(d => [d.id, d]));
+
+function getTechHealth(lead) {
+  if (!lead) return 0;
+  if (typeof lead.technicalScore === 'number' && lead.technicalScore > 0) return lead.technicalScore;
+  if (!lead.reachable) return 0;
+  const rawTechOpp = lead.audit?.opportunity_score ?? lead.opportunityScore ?? 0;
+  return Math.max(0, Math.min(100, 100 - rawTechOpp));
+}
+
+export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, onOpportunitySynced }) {
   // API Key settings
   const [apiStatus, setApiStatus] = useState({ configured: false, masked: '' });
   const [showApiModal, setShowApiModal] = useState(false);
@@ -73,8 +89,10 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
   const [quickName, setQuickName] = useState('');
   const [quickSector, setQuickSector] = useState('');
   const [quickCity, setQuickCity] = useState('');
+  const [quickDesign, setQuickDesign] = useState('NONE');
   const [quickRunning, setQuickRunning] = useState(false);
   const [quickError, setQuickError] = useState('');
+  const [updatingDesignId, setUpdatingDesignId] = useState(null);
 
   // Places Discovery Form
   const [showDiscoveryPanel, setShowDiscoveryPanel] = useState(false);
@@ -193,6 +211,7 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
           businessName: quickName.trim(),
           sector: quickSector.trim(),
           city: quickCity.trim(),
+          designRating: quickDesign,
           includeWhois: true
         })
       });
@@ -211,6 +230,7 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
       setQuickName('');
       setQuickSector('');
       setQuickCity('');
+      setQuickDesign('NONE');
       showToast(`✅ Analisi completata: punteggio opportunità ${newLead.opportunityScore}/100`);
     } catch {
       setQuickError('Errore di connessione durante l’analisi');
@@ -352,6 +372,34 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
       alert('Errore di connessione');
     } finally {
       setPromoting(false);
+    }
+  };
+
+  // 3b. UPDATE DESIGN RATING (5° pilastro estetico -> ricalcola punteggio e sincronizza Opportunità!)
+  const handleUpdateDesign = async (leadId, newDesign) => {
+    setUpdatingDesignId(leadId);
+    try {
+      const res = await fetch(`/api/lwa/leads/${leadId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ designRating: newDesign })
+      });
+      const data = await res.json();
+      if (res.ok && data.lead) {
+        const update = (list) => list.map(x => (x.id === leadId ? data.lead : x));
+        setLeads(update);
+        setQuickAudits(update);
+        setDetailLead(prev => (prev && prev.id === leadId ? data.lead : prev));
+        if (data.syncedOpportunity) {
+          onOpportunitySynced?.(data.syncedOpportunity);
+        }
+        const dm = DESIGN_MAP[newDesign] || DESIGN_MAP.NONE;
+        showToast(`🎨 Design aggiornato (${dm.badge}) → Opportunità ${data.lead.opportunityScore}/100`);
+      }
+    } catch {
+      showToast('Errore aggiornamento valutazione design');
+    } finally {
+      setUpdatingDesignId(null);
     }
   };
 
@@ -569,8 +617,18 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
             value={quickCity}
             onChange={e => setQuickCity(e.target.value)}
             placeholder="Città (opz.)"
-            style={{ flex: '0.8 1 110px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
+            style={{ flex: '0.7 1 100px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
           />
+          <select
+            value={quickDesign}
+            onChange={e => setQuickDesign(e.target.value)}
+            title="Valutazione estetica / design del sito (incide sullo score)"
+            style={{ flex: '0.9 1 155px', padding: '0.55rem 0.65rem', borderRadius: '8px', border: quickDesign !== 'NONE' ? `1px solid ${(DESIGN_MAP[quickDesign] || DESIGN_MAP.NONE).color}` : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.82rem', fontWeight: quickDesign !== 'NONE' ? 700 : 400 }}
+          >
+            {DESIGN_OPTIONS.map(d => (
+              <option key={d.id} value={d.id}>🎨 {d.label}</option>
+            ))}
+          </select>
           <button
             type="submit"
             disabled={quickRunning}
@@ -908,6 +966,7 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                       <th style={{ padding: '0.65rem 0.5rem' }}>2. CMS</th>
                       <th style={{ padding: '0.65rem 0.5rem' }}>3. Mobile</th>
                       <th style={{ padding: '0.65rem 0.5rem' }}>4. Aggiorn.</th>
+                      <th style={{ padding: '0.65rem 0.5rem', width: 138 }}>5. 🎨 Design</th>
                       <th style={{ padding: '0.65rem 0.6rem', textAlign: 'center', width: 125 }}>In Opportunità</th>
                     </tr>
                   </thead>
@@ -915,6 +974,9 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                     {filteredLeads.map(l => {
                       const isSelected = selectedIds.includes(l.id);
                       const isPromoted = Boolean(l.opportunityId);
+                      const dMeta = DESIGN_MAP[l.designRating || 'NONE'] || DESIGN_MAP.NONE;
+                      const techH = getTechHealth(l);
+                      const designPenalized = techH >= 65 && (l.designRating === 'BRUTTO' || l.designRating === 'DATATO');
                       return (
                         <tr
                           key={l.id}
@@ -933,23 +995,33 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                             />
                           </td>
                           <td style={{ padding: '0.6rem 0.5rem' }}>
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                minWidth: 38,
-                                padding: '3px 6px',
-                                borderRadius: '8px',
-                                fontWeight: 800,
-                                fontSize: '0.82rem',
-                                background: `${scoreColor(l.opportunityScore)}22`,
-                                color: scoreColor(l.opportunityScore),
-                                border: `1px solid ${scoreColor(l.opportunityScore)}55`
-                              }}
-                            >
-                              {l.analyzed ? l.opportunityScore : '…'}
-                            </span>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
+                              <span
+                                title={designPenalized ? `Salute Tecnica buona (${techH}/100) ma penalizzata dal Design (${dMeta.badge}) → Opportunità ${l.opportunityScore}/100` : `Punteggio Opportunità ${l.opportunityScore}/100`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: '3px',
+                                  minWidth: 40,
+                                  padding: '3px 6px',
+                                  borderRadius: '8px',
+                                  fontWeight: 800,
+                                  fontSize: '0.82rem',
+                                  background: `${scoreColor(l.opportunityScore)}22`,
+                                  color: scoreColor(l.opportunityScore),
+                                  border: `1px solid ${scoreColor(l.opportunityScore)}55`
+                                }}
+                              >
+                                {l.analyzed ? l.opportunityScore : '…'}
+                                {designPenalized && <span style={{ fontSize: '0.7rem' }}>🎨</span>}
+                              </span>
+                              {designPenalized && (
+                                <span style={{ fontSize: '0.62rem', color: '#f59e0b', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                  Tec. OK · Design KO
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td style={{ padding: '0.6rem' }}>
                             <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{l.name}</div>
@@ -983,6 +1055,30 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                           </td>
                           <td style={{ padding: '0.6rem 0.5rem' }}>
                             <GradeBadge grade={l.aggiornamentoGrade} score={l.aggiornamentoScore} summary={l.audit?.aggiornamento?.summary} />
+                          </td>
+                          <td style={{ padding: '0.6rem 0.5rem' }} onClick={e => e.stopPropagation()}>
+                            <select
+                              value={l.designRating || 'NONE'}
+                              disabled={updatingDesignId === l.id}
+                              onChange={e => handleUpdateDesign(l.id, e.target.value)}
+                              style={{
+                                fontSize: '0.73rem',
+                                fontWeight: l.designRating && l.designRating !== 'NONE' ? 700 : 400,
+                                padding: '4px 6px',
+                                borderRadius: '6px',
+                                border: `1px solid ${dMeta.color}66`,
+                                background: dMeta.bg,
+                                color: l.designRating && l.designRating !== 'NONE' ? dMeta.color : 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                maxWidth: 132
+                              }}
+                            >
+                              {DESIGN_OPTIONS.map(opt => (
+                                <option key={opt.id} value={opt.id} style={{ background: '#1e293b', color: '#fff' }}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
                           </td>
                           <td style={{ padding: '0.6rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -1073,6 +1169,89 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
               </button>
             </div>
 
+            {/* 5° Pilastro: Valutazione Estetica & Breakdown Visivo (Tecnico vs Design) */}
+            {(() => {
+              const techH = getTechHealth(detailLead);
+              const siteQuality = Math.max(0, 100 - (detailLead.opportunityScore || 0));
+              const dRating = detailLead.designRating || 'NONE';
+              const dMeta = DESIGN_MAP[dRating] || DESIGN_MAP.NONE;
+              const isDesignPullDown = techH >= 65 && (dRating === 'BRUTTO' || dRating === 'DATATO');
+
+              return (
+                <div style={{ padding: '0.95rem 1rem', borderRadius: '10px', background: 'var(--bg-secondary)', border: `1px solid ${isDesignPullDown ? '#ef444488' : 'var(--border-color)'}`, display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.86rem', color: 'var(--text-primary)' }}>🎨 5° Pilastro — Valutazione Estetica / Design</strong>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        Incide direttamente sullo score globale e sulla proposta di restyling.
+                      </div>
+                    </div>
+                    <select
+                      value={dRating}
+                      disabled={updatingDesignId === detailLead.id}
+                      onChange={e => handleUpdateDesign(detailLead.id, e.target.value)}
+                      style={{
+                        padding: '0.42rem 0.7rem',
+                        borderRadius: '8px',
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        border: `1.5px solid ${dMeta.color}`,
+                        background: dMeta.bg,
+                        color: dMeta.color,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {DESIGN_OPTIONS.map(opt => (
+                        <option key={opt.id} value={opt.id} style={{ background: '#1e293b', color: '#fff' }}>
+                          {opt.label}{opt.deltaText ? ` (${opt.deltaText})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Visual Score Breakdown Bars */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.55rem' }}>
+                    <div style={{ padding: '0.55rem 0.65rem', borderRadius: '8px', background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
+                      <div style={{ fontSize: '0.67rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>⚙️ Salute Tecnica</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: techH >= 70 ? '#10b981' : techH >= 45 ? '#f59e0b' : '#ef4444' }}>
+                        {techH}/100
+                      </div>
+                      <div style={{ height: 4, background: 'var(--bg-secondary)', borderRadius: 3, marginTop: 4, overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${techH}%`, background: techH >= 70 ? '#10b981' : techH >= 45 ? '#f59e0b' : '#ef4444' }} />
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.55rem 0.65rem', borderRadius: '8px', background: 'var(--bg-primary)', border: `1px solid ${dMeta.color}55` }}>
+                      <div style={{ fontSize: '0.67rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>🎨 Aspetto Sito</div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, color: dMeta.color, marginTop: 2 }}>
+                        {dMeta.badge}
+                      </div>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {dMeta.deltaText || 'Nessuna variazione'}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: '0.55rem 0.65rem', borderRadius: '8px', background: 'var(--bg-primary)', border: `1px solid ${scoreColor(detailLead.opportunityScore)}66` }}>
+                      <div style={{ fontSize: '0.67rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>📊 Qualità Globale</div>
+                      <div style={{ fontSize: '1rem', fontWeight: 800, color: siteQuality >= 70 ? '#10b981' : siteQuality >= 45 ? '#f59e0b' : '#ef4444' }}>
+                        {siteQuality}/100
+                      </div>
+                      <div style={{ fontSize: '0.66rem', color: scoreColor(detailLead.opportunityScore), fontWeight: 700, marginTop: 2 }}>
+                        🎯 Opp. {detailLead.opportunityScore}/100
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Explicit visual callout when Technical is Good but Design pulls Quality down */}
+                  {isDesignPullDown && (
+                    <div style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.4)', fontSize: '0.78rem', color: '#fca5a5', lineHeight: 1.45 }}>
+                      <strong>🎨 Perché la qualità sito è bassa ({siteQuality}/100) nonostante l&apos;analisi tecnica sia buona ({techH}/100):</strong> il sito supera i controlli tecnici, ma l&apos;aspetto grafico è valutato <strong>{dMeta.label}</strong> — questo alza l&apos;<strong>Opportunità Commerciale a {detailLead.opportunityScore}/100</strong> per proporre un nuovo sito moderno!
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Promote to Opportunità CTA Box */}
             <div style={{ padding: '0.85rem 1rem', borderRadius: '10px', background: detailLead.opportunityId ? 'rgba(16,185,129,0.14)' : 'var(--bg-secondary)', border: `1px solid ${detailLead.opportunityId ? '#10b981' : 'var(--border-color)'}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', flexWrap: 'wrap' }}>
               {detailLead.opportunityId ? (
@@ -1120,6 +1299,16 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                 </button>
               </div>
               <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.82rem', lineHeight: 1.55, color: 'var(--text-primary)' }}>
+                {detailLead.designRating === 'BRUTTO' && (
+                  <li style={{ color: '#f87171', fontWeight: 600 }}>
+                    [Design / Estetica] Aspetto grafico obsoleto/poco curato nonostante la base tecnica: forte leva commerciale per proporre un nuovo sito web moderno.
+                  </li>
+                )}
+                {detailLead.designRating === 'DATATO' && (
+                  <li style={{ color: '#fbbf24', fontWeight: 600 }}>
+                    [Design / Estetica] Grafica datata e migliorabile: ottima leva per proporre un restyling moderno ad alta conversione.
+                  </li>
+                )}
                 {(detailLead.audit?.sales_pitch_points || ['Nessuna criticità rilevata.']).map((pt, i) => (
                   <li key={i}>{pt}</li>
                 ))}

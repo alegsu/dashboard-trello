@@ -46,6 +46,9 @@ export async function POST(request) {
           status: payload.status,
           flags: JSON.stringify(payload.flags),
           services: JSON.stringify(payload.services),
+          designRating: payload.designRating || 'NONE',
+          technicalScore: payload.technicalScore ?? null,
+          opportunityScore: payload.opportunityScore ?? null,
           notes: payload.notes,
           spottedById: payload.spottedById
         },

@@ -50,6 +50,15 @@ export async function PUT(request, { params }) {
     if (body.services !== undefined) {
       data.services = JSON.stringify(Array.isArray(body.services) ? body.services : []);
     }
+    if (body.designRating !== undefined && ['NONE', 'MODERNO', 'DATATO', 'BRUTTO'].includes(body.designRating)) {
+      data.designRating = body.designRating;
+    }
+    if (body.technicalScore !== undefined) {
+      data.technicalScore = body.technicalScore !== null && body.technicalScore !== '' ? parseInt(body.technicalScore, 10) : null;
+    }
+    if (body.opportunityScore !== undefined) {
+      data.opportunityScore = body.opportunityScore !== null && body.opportunityScore !== '' ? parseInt(body.opportunityScore, 10) : null;
+    }
     if (body.notes !== undefined) data.notes = body.notes ? String(body.notes) : null;
     if (body.spottedById !== undefined) data.spottedById = body.spottedById || null;
     if (body.convertedLeadId !== undefined) data.convertedLeadId = body.convertedLeadId || null;

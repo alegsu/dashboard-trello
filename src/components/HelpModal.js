@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.60.0 — 5° Pilastro Estetico (Design Bello/Brutto) &amp; Score Tecnico vs Design</h4>
+                <ul style={noteUlStyle}>
+                  <li>🎨 <strong>Tendina &quot;Aspetto / Design del Sito&quot; nell&apos;Analisi Web &amp; Opportunità:</strong> Aggiunto il selettore rapido (<em>✨ Bello/Moderno</em>, <em>😐 Datato/Migliorabile</em>, <em>💀 Brutto/Obsoleto</em>) sia nella barra di analisi singola, sia nella tabella/dossier LWA, sia sulle card e nel modale di <em>🎯 Opportunità</em>.</li>
+                  <li>📊 <strong>Impatto Diretto sullo Score Globale + Spiegazione Grafica:</strong> Un sito tecnicamente sano (es. 85/100) ma giudicato <em>Brutto</em> o <em>Datato</em> ora abbassa la <strong>Qualità Globale Sito</strong> e alza automaticamente l&apos;<strong>Opportunità Restyling</strong> (con avviso visivo esplicito <em>&quot;Tecnico OK, ma penalizzato dal Design → forte leva restyling&quot;</em>).</li>
+                  <li>🔄 <strong>Sincronizzazione Automatica &amp; Nuovo Flag <code>🎨 Design brutto / non moderno</code>:</strong> Aggiornando la tendina Design nell&apos;analisi LWA si aggiornano in automatico anche il flag, la priorità, i servizi proposti e le leve commerciali nell&apos;Opportunità collegata!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.59.0 — Categorie Attività &amp; Filtro Rapido nel Radar Opportunità</h4>
                 <ul style={noteUlStyle}>
                   <li>📂 <strong>Badge Categoria in Evidenza:</strong> Ogni scheda e riga in <em>🎯 Radar Opportunità</em> mostra ora il badge cliccabile della categoria attività (es. <code>📂 Pizzeria</code>, <code>📂 Carburanti</code>, <code>📂 Hotel</code>) oppure il pulsante rapido <code>+ Categoria</code> se ancora da assegnare.</li>

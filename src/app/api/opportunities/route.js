@@ -55,6 +55,9 @@ export async function POST(request) {
       status,
       flags,
       services,
+      designRating,
+      technicalScore,
+      opportunityScore,
       notes,
       spottedById
     } = body;
@@ -81,6 +84,9 @@ export async function POST(request) {
           : 'NUOVA',
         flags: JSON.stringify(Array.isArray(flags) ? flags : []),
         services: JSON.stringify(Array.isArray(services) ? services : []),
+        designRating: ['NONE', 'MODERNO', 'DATATO', 'BRUTTO'].includes(designRating) ? designRating : 'NONE',
+        technicalScore: technicalScore !== undefined && technicalScore !== null && technicalScore !== '' ? parseInt(technicalScore, 10) : null,
+        opportunityScore: opportunityScore !== undefined && opportunityScore !== null && opportunityScore !== '' ? parseInt(opportunityScore, 10) : null,
         notes: notes ? String(notes) : null,
         spottedById: spottedById || null
       },

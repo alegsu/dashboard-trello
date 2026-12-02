@@ -743,8 +743,61 @@ function computeOpportunity(audit) {
 
   return {
     opportunity_score: oppScore,
+    technical_score: 100 - oppScore,
     opportunity_label: label,
     sales_pitch_points: pitch.slice(0, 6)
+  };
+}
+
+export const DESIGN_RATING_META = {
+  NONE: { id: 'NONE', label: 'Non valutato', short: '— Non valutato', delta: 0, color: '#94a3b8' },
+  MODERNO: { id: 'MODERNO', label: '✨ Bello / Moderno', short: '✨ Moderno', delta: -15, color: '#10b981' },
+  DATATO: { id: 'DATATO', label: '😐 Datato / Migliorabile', short: '😐 Datato', delta: 25, color: '#f59e0b' },
+  BRUTTO: { id: 'BRUTTO', label: '💀 Brutto / Obsoleto', short: '💀 Brutto', delta: 45, color: '#ef4444' }
+};
+
+export function computeGlobalOpportunityScore({ technicalScore = 50, designRating = 'NONE', reachable = true, hasWebsite = true }) {
+  if (!hasWebsite) {
+    return {
+      opportunityScore: 100,
+      siteQualityScore: 0,
+      technicalScore: 0,
+      opportunityLabel: 'Alta (Senza sito web)'
+    };
+  }
+  if (!reachable) {
+    return {
+      opportunityScore: 92,
+      siteQualityScore: 8,
+      technicalScore: 8,
+      opportunityLabel: 'Alta (Sito irraggiungibile)'
+    };
+  }
+
+  const cleanTech = Math.max(0, Math.min(100, Number(technicalScore) || 0));
+  const techOpp = 100 - cleanTech;
+  let opp = techOpp;
+
+  if (designRating === 'MODERNO') {
+    opp = Math.max(5, Math.min(100, techOpp - 15));
+  } else if (designRating === 'DATATO') {
+    opp = Math.max(45, Math.min(100, techOpp + 25));
+  } else if (designRating === 'BRUTTO') {
+    opp = Math.max(65, Math.min(100, techOpp + 45));
+  }
+
+  let label = opp >= 55 ? 'Alta' : opp >= 30 ? 'Media' : 'Bassa';
+  if (designRating === 'BRUTTO' && cleanTech >= 65) {
+    label = 'Alta (Design da rifare)';
+  } else if (designRating === 'DATATO' && cleanTech >= 65) {
+    label = opp >= 55 ? 'Alta (Design datato)' : 'Media (Design datato)';
+  }
+
+  return {
+    opportunityScore: opp,
+    siteQualityScore: 100 - opp,
+    technicalScore: cleanTech,
+    opportunityLabel: label
   };
 }
 
@@ -1227,13 +1280,40 @@ export function mapLwaLeadToOpportunity(lead, { brand = 'ShinyUp', spottedById =
     services.add('Gestione Social');
   }
 
-  const priority =
-    lead.opportunityScore >= 55 ? 'ALTA' : lead.opportunityScore >= 30 ? 'MEDIA' : 'BASSA';
+  const designRating = lead.designRating || 'NONE';
+  if (designRating === 'BRUTTO' || designRating === 'DATATO') {
+    flags.add('DESIGN_BRUTTO');
+    services.add('Sito Web / Restyling');
+  }
 
-  const pitchPoints = audit.sales_pitch_points || [];
+  const techHealth =
+    typeof lead.technicalScore === 'number' && lead.technicalScore > 0
+      ? lead.technicalScore
+      : (lead.reachable ? Math.max(0, 100 - (audit.opportunity_score || lead.opportunityScore || 0)) : 0);
+
+  const computed = computeGlobalOpportunityScore({
+    technicalScore: techHealth,
+    designRating,
+    reachable: Boolean(lead.reachable),
+    hasWebsite: Boolean(lead.website)
+  });
+
+  const finalOppScore = computed.opportunityScore;
+  const priority =
+    finalOppScore >= 55 ? 'ALTA' : finalOppScore >= 30 ? 'MEDIA' : 'BASSA';
+
+  const pitchPoints = [...(audit.sales_pitch_points || [])];
+  if (designRating === 'BRUTTO') {
+    pitchPoints.unshift('[Design / Estetica] Aspetto grafico giudicato Brutto / Obsoleto nonostante la base tecnica: forte leva commerciale per proporre un restyling moderno.');
+  } else if (designRating === 'DATATO') {
+    pitchPoints.unshift('[Design / Estetica] Design grafico datato e migliorabile: ottima leva per proporre un nuovo sito moderno e ad alta conversione.');
+  }
+
   const whois = level2.whois || audit.whois || {};
+  const designMeta = DESIGN_RATING_META[designRating] || DESIGN_RATING_META.NONE;
   const notesLines = [
-    `🔬 Analisi Web Automatica (LWA) — Punteggio Opportunità: ${lead.opportunityScore}/100 (${lead.opportunityLabel})`,
+    `🔬 Analisi Web Automatica (LWA) — Opportunità Globale: ${finalOppScore}/100 (${computed.opportunityLabel}) · Qualità Sito: ${computed.siteQualityScore}/100`,
+    `• Salute Tecnica (4 pilastri): ${techHealth}/100 | Valutazione Design/Estetica: ${designMeta.label}`,
     `• Normativa GDPR: ${lead.normativaGrade.toUpperCase()} (${lead.normativaScore}/100) — ${norm.summary || ''}`,
     `• CMS / Stack: ${lead.cmsSummary || 'N/D'}`,
     `• Responsive Mobile: ${lead.responsiveGrade.toUpperCase()} (${lead.responsiveScore}/100) — ${resp.summary || ''}`,
@@ -1263,6 +1343,9 @@ export function mapLwaLeadToOpportunity(lead, { brand = 'ShinyUp', spottedById =
     status: 'DA_CONTATTARE',
     flags: Array.from(flags),
     services: Array.from(services),
+    designRating,
+    technicalScore: techHealth,
+    opportunityScore: finalOppScore,
     notes: notesLines.join('\n'),
     spottedById
   };

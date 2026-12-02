@@ -375,6 +375,9 @@ model Opportunity {
   status          String   @default("NUOVA") // NUOVA, DA_VALUTARE, DA_CONTATTARE, CONTATTATA, CONVERTITA, SCARTATA
   flags           String   @default("[]") @db.Text // JSON array of flag keys / custom labels
   services        String   @default("[]") @db.Text // JSON array of proposed services
+  designRating    String   @default("NONE") // NONE, MODERNO, DATATO, BRUTTO
+  technicalScore  Int?     // 0-100 (salute tecnica 4 pilastri)
+  opportunityScore Int?    // 0-100 (punteggio opportunità globale tecnico + estetica)
   notes           String?  @db.Text
 
   spottedById     String?
@@ -422,6 +425,8 @@ model LwaLead {
   loadTimeMs         Int?
   opportunityScore   Int          @default(0)
   opportunityLabel   String       @default("Da analizzare")
+  technicalScore     Int          @default(0) // 0-100 salute tecnica (100 - opp tecnico)
+  designRating       String       @default("NONE") // NONE, MODERNO, DATATO, BRUTTO
   normativaGrade     String       @default("nd")
   normativaScore     Int          @default(0)
   cmsGrade           String       @default("nd")
