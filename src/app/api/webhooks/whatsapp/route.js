@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import OpenAI, { toFile } from 'openai';
+import { routeSitohMessages } from '@/utils/sitoh-whatsapp-relay.mjs';
 import { processBoatAssistantQuery, sendWhatsAppDocument, isPhoneMatch } from '@/utils/boats-ai';
 
 export const dynamic = 'force-dynamic';
@@ -563,23 +564,46 @@ Rispondi rigorosamente in formato JSON valido con questa struttura:
   }
 }
 
+async function sendSitohReply(phoneNumberId, recipient, reply) {
+  const setting = await prisma.systemSetting.findUnique({ where: { key: 'WHATSAPP_ACCESS_TOKEN' } });
+  const accessToken = setting?.value || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!accessToken) throw new Error('Credenziale WhatsApp non disponibile');
+
+  const response = await fetch('https://graph.facebook.com/v21.0/' + phoneNumberId + '/messages', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to: recipient, type: 'text', text: { body: reply } }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!response.ok) throw new Error('Invio WhatsApp HTTP ' + response.status);
+  const result = await response.json();
+  const id = result.messages?.[0]?.id;
+  if (!id) throw new Error('WhatsApp non ha confermato il messaggio');
+  return id;
+}
+
 // 2. POST: Ricezione messaggi da WhatsApp (Immediata conferma 200 a Meta + elaborazione asincrona in background)
 export async function POST(request) {
   try {
-    const body = await request.json();
-
-    const entry = body.entry?.[0];
-    const changes = entry?.changes?.[0]?.value;
-    const message = changes?.messages?.[0];
+    const rawBody = await request.text();
+    const body = JSON.parse(rawBody);
+    const signature = request.headers.get('x-hub-signature-256');
 
     // Se è un aggiornamento di stato di Meta (es. "sent", "delivered", "read"), confermiamo e chiudiamo subito
-    if (!message) {
+    const hasMessages = body.entry?.some(entry =>
+      entry.changes?.some(change => change.value?.messages?.length)
+    );
+    if (!hasMessages) {
       return NextResponse.json({ status: 'ok', detail: 'status update' });
     }
 
     // Esegui l'elaborazione (OpenAI, DB, invio WhatsApp) in background senza bloccare il webhook di Meta
     after(async () => {
-      await processWhatsAppMessage(body);
+      const remaining = await routeSitohMessages({
+        body, rawBody, signature, settings: prisma.systemSetting, send: sendSitohReply,
+      });
+      await processWhatsAppMessage(remaining);
     });
 
     // Rispondi a Meta in pochissimi millisecondi (<50ms) per evitare qualsiasi timeout a monte
