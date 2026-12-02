@@ -561,7 +561,7 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
             type="text"
             value={quickSector}
             onChange={e => setQuickSector(e.target.value)}
-            placeholder="Settore (opz.)"
+            placeholder="Categoria (es. Hotel, Carburanti…)"
             style={{ flex: '0.8 1 120px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
           />
           <input

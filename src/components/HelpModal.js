@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.59.0 — Categorie Attività &amp; Filtro Rapido nel Radar Opportunità</h4>
+                <ul style={noteUlStyle}>
+                  <li>📂 <strong>Badge Categoria in Evidenza:</strong> Ogni scheda e riga in <em>🎯 Radar Opportunità</em> mostra ora il badge cliccabile della categoria attività (es. <code>📂 Pizzeria</code>, <code>📂 Carburanti</code>, <code>📂 Hotel</code>) oppure il pulsante rapido <code>+ Categoria</code> se ancora da assegnare.</li>
+                  <li>🔎 <strong>Filtro Categorie con Conteggio Live:</strong> Nuovo menu a tendina <em>📂 Tutte le Categorie</em> nella barra filtri (con contatore per ogni categoria e opzione <em>Senza categoria</em>), oltre al filtro istantaneo cliccando direttamente su qualsiasi badge categoria.</li>
+                  <li>✨ <strong>Autocompletamento Categorie:</strong> Quando crei o modifichi un&apos;opportunità puoi scegliere rapidamente tra le categorie già usate o i preset settoriali suggeriti per mantenere elenchi sempre puliti.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.58.1 — Fix Nome Sito &amp; Dominio Sempre Visibile in Opportunità / LWA</h4>
                 <ul style={noteUlStyle}>
                   <li>🌐 <strong>Dominio Sempre Visibile (con www.):</strong> Ogni scheda e riga in <em>🎯 Opportunità</em> e <em>🔬 Analisi Web</em> mostra ora chiaramente l&apos;indirizzo del sito web (es. <code>www.bfuel.it</code>) sia sotto il titolo che sul pulsante del link.</li>

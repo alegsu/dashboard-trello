@@ -114,6 +114,21 @@ function emptyDraft(currentUser) {
   };
 }
 
+const DEFAULT_CATEGORIES = [
+  'Hotel / Ospitalità',
+  'Ristorante / Pizzeria',
+  'Carburanti / Energia',
+  'Cantina / Food & Wine',
+  'Nautica',
+  'Studio Professionale',
+  'Edilizia / Artigiani',
+  'E-commerce / Retail',
+  'Benessere / Estetica',
+  'Manifattura / B2B',
+  'Immobiliare',
+  'Automotive'
+];
+
 export default function OpportunitiesView({
   opportunities = [],
   users = [],
@@ -125,6 +140,7 @@ export default function OpportunitiesView({
 }) {
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [flagFilter, setFlagFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ACTIVE | ALL | <statusId>
   const [priorityFilter, setPriorityFilter] = useState('ALL');
@@ -150,6 +166,37 @@ export default function OpportunitiesView({
     return { activeCount: active.length, high, toContact, webIssues, socialIssues, converted };
   }, [opportunities]);
 
+  // Distinct categories with counts for fast filtering
+  const categoryStats = useMemo(() => {
+    const map = new Map();
+    let uncategorized = 0;
+    for (const o of opportunities) {
+      const raw = String(o.sector || '').trim();
+      if (!raw) {
+        uncategorized++;
+        continue;
+      }
+      const key = raw.toLowerCase();
+      if (!map.has(key)) map.set(key, { key, label: raw, count: 0 });
+      map.get(key).count++;
+    }
+    const list = Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, 'it'));
+    return { list, uncategorized };
+  }, [opportunities]);
+
+  const categorySuggestions = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const c of [...categoryStats.list.map(x => x.label), ...DEFAULT_CATEGORIES]) {
+      const k = c.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(c);
+      }
+    }
+    return out;
+  }, [categoryStats]);
+
   // Filtered list
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -158,6 +205,11 @@ export default function OpportunitiesView({
         if (o.status === 'SCARTATA' || o.status === 'CONVERTITA') return false;
       } else if (statusFilter !== 'ALL' && o.status !== statusFilter) {
         return false;
+      }
+      if (categoryFilter === 'NONE') {
+        if (String(o.sector || '').trim()) return false;
+      } else if (categoryFilter !== 'ALL') {
+        if (String(o.sector || '').trim().toLowerCase() !== categoryFilter) return false;
       }
       if (priorityFilter !== 'ALL' && o.priority !== priorityFilter) return false;
       if (brandFilter !== 'ALL' && o.brand !== brandFilter) return false;
@@ -184,7 +236,7 @@ export default function OpportunitiesView({
       }
       return true;
     });
-  }, [opportunities, search, flagFilter, statusFilter, priorityFilter, brandFilter]);
+  }, [opportunities, search, categoryFilter, flagFilter, statusFilter, priorityFilter, brandFilter]);
 
   const openNew = () => {
     setCustomFlagInput('');
@@ -461,6 +513,30 @@ export default function OpportunitiesView({
           )}
         </div>
 
+        <select
+          value={categoryFilter}
+          onChange={e => setCategoryFilter(e.target.value)}
+          style={{
+            padding: '0.42rem 0.6rem',
+            borderRadius: '6px',
+            border: categoryFilter !== 'ALL' ? '1px solid #8b5cf6' : '1px solid var(--border-color)',
+            background: categoryFilter !== 'ALL' ? 'rgba(139, 92, 246, 0.14)' : 'var(--bg-secondary)',
+            color: 'var(--text-primary)',
+            fontSize: '0.82rem',
+            fontWeight: categoryFilter !== 'ALL' ? 700 : 400
+          }}
+        >
+          <option value="ALL">📂 Tutte le Categorie</option>
+          {categoryStats.list.map(cat => (
+            <option key={cat.key} value={cat.key}>
+              {cat.label} ({cat.count})
+            </option>
+          ))}
+          {categoryStats.uncategorized > 0 && (
+            <option value="NONE">— Senza categoria ({categoryStats.uncategorized})</option>
+          )}
+        </select>
+
         <select value={flagFilter} onChange={e => setFlagFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
           <option value="ALL">🏷️ Tutti i Flag</option>
           <option value="GROUP_WEB">🕸️ Tutti i problemi Sito / GDPR</option>
@@ -559,20 +635,64 @@ export default function OpportunitiesView({
                           {opp.brand}
                         </span>
                       </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '4px' }}>
+                        {opp.sector ? (
+                          <button
+                            type="button"
+                            onClick={() => setCategoryFilter(prev => (prev === opp.sector.trim().toLowerCase() ? 'ALL' : opp.sector.trim().toLowerCase()))}
+                            title="Clicca per filtrare per questa categoria"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              background: 'rgba(139, 92, 246, 0.16)',
+                              color: '#c4b5fd',
+                              border: '1px solid rgba(139, 92, 246, 0.4)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            📂 {opp.sector}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(opp)}
+                            title="Aggiungi una categoria a questa attività"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              fontSize: '0.68rem',
+                              padding: '1px 7px',
+                              borderRadius: '12px',
+                              background: 'transparent',
+                              color: 'var(--text-secondary)',
+                              border: '1px dashed var(--border-color)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            + Categoria
+                          </button>
+                        )}
+                        {opp.city && (
+                          <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                            📍 {opp.city}
+                          </span>
+                        )}
+                      </div>
                       {opp.website && (
                         <a
                           href={normalizeUrl(opp.website)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent-primary)', textDecoration: 'none', marginTop: '3px', wordBreak: 'break-all' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent-primary)', textDecoration: 'none', marginTop: '4px', wordBreak: 'break-all' }}
                         >
                           <Globe size={12} /> {formatWebsiteLabel(opp.website)}
                         </a>
-                      )}
-                      {(opp.sector || opp.city) && (
-                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                          {[opp.sector, opp.city].filter(Boolean).join(' · ')}
-                        </div>
                       )}
                     </div>
 
@@ -691,6 +811,7 @@ export default function OpportunitiesView({
               <thead>
                 <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.74rem', textTransform: 'uppercase' }}>
                   <th style={{ padding: '0.7rem 0.9rem' }}>Attività</th>
+                  <th style={{ padding: '0.7rem 0.6rem' }}>Categoria</th>
                   <th style={{ padding: '0.7rem 0.6rem' }}>Priorità</th>
                   <th style={{ padding: '0.7rem 0.6rem' }}>Flag / Criticità</th>
                   <th style={{ padding: '0.7rem 0.6rem' }}>Link</th>
@@ -714,8 +835,27 @@ export default function OpportunitiesView({
                           </div>
                         )}
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                          {[opp.sector, opp.city, opp.brand].filter(Boolean).join(' · ')}
+                          {[opp.city, opp.brand].filter(Boolean).join(' · ')}
                         </div>
+                      </td>
+                      <td style={{ padding: '0.65rem 0.6rem', whiteSpace: 'nowrap' }}>
+                        {opp.sector ? (
+                          <button
+                            type="button"
+                            onClick={() => setCategoryFilter(prev => (prev === opp.sector.trim().toLowerCase() ? 'ALL' : opp.sector.trim().toLowerCase()))}
+                            style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '10px', background: 'rgba(139, 92, 246, 0.16)', color: '#c4b5fd', border: '1px solid rgba(139, 92, 246, 0.4)', cursor: 'pointer' }}
+                          >
+                            📂 {opp.sector}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(opp)}
+                            style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '8px', background: 'transparent', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', cursor: 'pointer' }}
+                          >
+                            + Categoria
+                          </button>
+                        )}
                       </td>
                       <td style={{ padding: '0.65rem 0.6rem' }}>
                         <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 7px', borderRadius: '10px', background: pri.bg, color: pri.color, whiteSpace: 'nowrap' }}>
@@ -809,13 +949,17 @@ export default function OpportunitiesView({
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Settore</label>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📂 Categoria Attività</label>
                   <input
+                    list="opportunity-categories-list"
                     value={editing.sector}
                     onChange={e => setEditing(p => ({ ...p, sector: e.target.value }))}
-                    placeholder="Hotel, Food, B2B…"
+                    placeholder="es. Pizzeria, Hotel, Carburanti…"
                     style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   />
+                  <datalist id="opportunity-categories-list">
+                    {categorySuggestions.map(cat => <option key={cat} value={cat} />)}
+                  </datalist>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Città / Zona</label>
