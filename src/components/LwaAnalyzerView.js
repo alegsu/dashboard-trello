@@ -962,7 +962,7 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted }
                                   onClick={e => e.stopPropagation()}
                                   style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}
                                 >
-                                  🌐 {l.website.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 36)}
+                                  🌐 {l.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '').slice(0, 44)}
                                 </a>
                               ) : (
                                 <span style={{ color: '#ef4444', fontWeight: 600 }}>🚫 Senza sito web</span>

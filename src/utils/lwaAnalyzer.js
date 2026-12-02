@@ -146,9 +146,66 @@ function extractFooterText(html, fullText) {
   return fullText.slice(-4000);
 }
 
+function extractMetaProperty(html, propName) {
+  const re = new RegExp(`<meta\\b[^>]*\\b(?:property|name)\\s*=\\s*["']?${propName}["']?[^>]*>`, 'i');
+  const m = html.match(re);
+  if (!m) return '';
+  const contentMatch = m[0].match(/content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  return contentMatch ? (contentMatch[1] ?? contentMatch[2] ?? contentMatch[3] ?? '').trim() : '';
+}
+
+const GENERIC_TITLE_WORDS = new Set([
+  'home', 'homepage', 'home page', 'benvenuto', 'benvenuti', 'welcome',
+  'index', 'pagina iniziale', 'sito ufficiale', 'official site',
+  'official website', 'default', 'inizio', 'main', 'start', 'untitled',
+  'nuovo sito', 'coming soon', 'under construction', 'manutenzione'
+]);
+
+export function deriveBrandNameFromAudit({ businessName = '', siteName = '', pageTitle = '', url = '' }) {
+  const manual = String(businessName || '').trim();
+  if (manual) return manual;
+
+  const cleanSeg = (s) => String(s || '').replace(/^[\s|\-–—·•:]+|[\s|\-–—·•:]+$/g, '').trim();
+
+  const isUseful = (s) => {
+    const clean = cleanSeg(s);
+    if (!clean || clean.length < 2) return false;
+    if (GENERIC_TITLE_WORDS.has(clean.toLowerCase())) return false;
+    return true;
+  };
+
+  if (isUseful(siteName)) return cleanSeg(siteName).slice(0, 120);
+
+  if (pageTitle) {
+    const parts = String(pageTitle)
+      .split(/\s*[|\-–—·•:]\s*/)
+      .map(cleanSeg)
+      .filter(Boolean);
+    for (const part of parts) {
+      if (isUseful(part)) return part.slice(0, 120);
+    }
+  }
+
+  // Fallback: formato dominio pulito (es. www.miosito.it o miosito.it)
+  const cleanHost = formatVisibleWebsite(url);
+  return cleanHost || extractRegistrableDomain(url) || String(url || '').trim();
+}
+
+export function formatVisibleWebsite(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.replace(/\/$/, '') : '';
+    return `${parsed.hostname}${path}`;
+  } catch {
+    return raw.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+  }
+}
+
 function extractTitle(html) {
   const m = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-  return m ? stripTags(m[1]).slice(0, 120) : '';
+  return m ? stripTags(m[1]).slice(0, 160) : '';
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
@@ -1066,6 +1123,7 @@ export async function auditWebsite(url, { includeWhois = false } = {}) {
   }
 
   audit.page_title = extractTitle(html);
+  audit.site_name = extractMetaProperty(html, 'og:site_name') || extractMetaProperty(html, 'application-name') || '';
   const anchors = extractAnchorTags(html);
   const pageText = stripTags(html);
   const footerText = extractFooterText(html, pageText);
@@ -1186,7 +1244,12 @@ export function mapLwaLeadToOpportunity(lead, { brand = 'ShinyUp', spottedById =
   ].filter(Boolean);
 
   return {
-    businessName: lead.name,
+    businessName: deriveBrandNameFromAudit({
+      businessName: GENERIC_TITLE_WORDS.has(String(lead.name || '').trim().toLowerCase()) ? '' : lead.name,
+      siteName: audit.site_name,
+      pageTitle: audit.page_title,
+      url: lead.website
+    }),
     sector: lead.category || null,
     city: [lead.city, lead.province].filter(Boolean).join(' ') || lead.region || null,
     website: lead.website || null,

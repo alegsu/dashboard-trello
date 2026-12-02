@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.58.1 — Fix Nome Sito &amp; Dominio Sempre Visibile in Opportunità / LWA</h4>
+                <ul style={noteUlStyle}>
+                  <li>🌐 <strong>Dominio Sempre Visibile (con www.):</strong> Ogni scheda e riga in <em>🎯 Opportunità</em> e <em>🔬 Analisi Web</em> mostra ora chiaramente l&apos;indirizzo del sito web (es. <code>www.bfuel.it</code>) sia sotto il titolo che sul pulsante del link.</li>
+                  <li>🧠 <strong>Estrazione Intelligente Nome Brand:</strong> L&apos;analisi singola ora ignora titoli pagina generici come &quot;Home&quot;, &quot;Homepage&quot; o &quot;Benvenuto&quot;, dando priorità a <code>og:site_name</code>, al segmento reale del titolo o al dominio completo.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.58.0 — Integrazione ShinyUp LWA (Analisi Web Opportunità) nel CRM</h4>
                 <ul style={noteUlStyle}>
                   <li>🔬 <strong>Nuovo Tool &quot;Analisi Web (LWA)&quot; integrato in Commerciale:</strong> Tutto il motore di analisi siti di ShinyUp LWA ora gira nativamente dentro GestionAle, con salvataggio permanente nel database e storico consultabile dal team commerciale!</li>

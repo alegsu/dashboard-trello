@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
-import { auditWebsite, extractRegistrableDomain, normalizeUrl } from '@/utils/lwaAnalyzer';
+import { auditWebsite, deriveBrandNameFromAudit, normalizeUrl } from '@/utils/lwaAnalyzer';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -17,12 +17,12 @@ export async function POST(request) {
 
     const normalized = normalizeUrl(url);
     const audit = await auditWebsite(normalized, { includeWhois: Boolean(includeWhois) });
-    const domain = extractRegistrableDomain(normalized);
-    const derivedName =
-      String(businessName || '').trim() ||
-      (audit.page_title ? audit.page_title.split(/[|\-–—]/)[0].trim() : '') ||
-      domain ||
-      normalized;
+    const derivedName = deriveBrandNameFromAudit({
+      businessName,
+      siteName: audit.site_name,
+      pageTitle: audit.page_title,
+      url: audit.url_final || normalized
+    });
 
     const level2 = audit.whois && Object.keys(audit.whois).length > 0 ? { whois: audit.whois } : null;
 

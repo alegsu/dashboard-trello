@@ -79,6 +79,12 @@ function normalizeUrl(url) {
   return `https://${trimmed}`;
 }
 
+function formatWebsiteLabel(url) {
+  if (!url) return '';
+  const clean = String(url).trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  return clean.length > 42 ? `${clean.slice(0, 42)}…` : clean;
+}
+
 function normalizeInstagramUrl(ig) {
   if (!ig) return '';
   const trimmed = ig.trim();
@@ -553,6 +559,16 @@ export default function OpportunitiesView({
                           {opp.brand}
                         </span>
                       </div>
+                      {opp.website && (
+                        <a
+                          href={normalizeUrl(opp.website)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', fontWeight: 600, color: 'var(--accent-primary)', textDecoration: 'none', marginTop: '3px', wordBreak: 'break-all' }}
+                        >
+                          <Globe size={12} /> {formatWebsiteLabel(opp.website)}
+                        </a>
+                      )}
                       {(opp.sector || opp.city) && (
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                           {[opp.sector, opp.city].filter(Boolean).join(' · ')}
@@ -588,8 +604,8 @@ export default function OpportunitiesView({
                   {(opp.website || opp.instagram || opp.facebook || opp.phone || opp.email || opp.contactName) && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '0.75rem' }}>
                       {opp.website && (
-                        <a href={normalizeUrl(opp.website)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', textDecoration: 'none' }}>
-                          <Globe size={12} /> Sito
+                        <a href={normalizeUrl(opp.website)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', textDecoration: 'none', maxWidth: '100%' }}>
+                          <Globe size={12} /> {formatWebsiteLabel(opp.website)}
                         </a>
                       )}
                       {opp.instagram && (
@@ -690,6 +706,13 @@ export default function OpportunitiesView({
                     <tr key={opp.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                       <td style={{ padding: '0.65rem 0.9rem' }}>
                         <strong style={{ color: 'var(--text-primary)' }}>{opp.businessName}</strong>
+                        {opp.website && (
+                          <div style={{ marginTop: '2px' }}>
+                            <a href={normalizeUrl(opp.website)} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.74rem', color: 'var(--accent-primary)', textDecoration: 'none' }}>
+                              🌐 {formatWebsiteLabel(opp.website)}
+                            </a>
+                          </div>
+                        )}
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                           {[opp.sector, opp.city, opp.brand].filter(Boolean).join(' · ')}
                         </div>
