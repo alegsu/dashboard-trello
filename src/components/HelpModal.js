@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛠️ v2.62.1 — Fix Falsi &quot;Sito Non Raggiungibile&quot; in LWA (SiteGround / WAF / SSL) + Ri-Analisi Rapida</h4>
+                <ul style={noteUlStyle}>
+                  <li>🌐 <strong>Motore Fetch Multi-Strategia Anti-Blocco:</strong> Risolto il blocco che marcava falsamente come <em>&quot;Non raggiungibile&quot;</em> molti siti italiani (in particolare ospitati su <strong>SiteGround</strong> e firewall anti-spoofing). LWA usa ora header puliti in prima battuta con fallback automatico browser, protocollo <code>HTTP ↔ HTTPS</code>, variante <code>www.</code> e recupero HTML anche in presenza di catene SSL incomplete/scadute (segnalandole correttamente nella Normativa GDPR).</li>
+                  <li>🔄 <strong>Pulsante &quot;Ri-analizza KO&quot; con un Click:</strong> Nelle ricerche esistenti compare ora il tasto rapido <code>🔄 Ri-analizza KO</code> nella barra KPI (e <code>🔄 Ri-analizza</code> dentro ogni scheda) per riscansionare subito i vecchi siti falliti senza ripetere la ricerca Google Places!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.62.0 — Categorie Ufficiali Google My Business (GMB) in LWA &amp; Radar Opportunità</h4>
                 <ul style={noteUlStyle}>
                   <li>📍 <strong>Selettore Ricercabile Categorie Google My Business:</strong> Nella ricerca massiva <em>🔬 Analisi Web (LWA)</em> è ora presente il catalogo ufficiale delle categorie italiane Google Business Profile (Hotel, Agriturismo, Pizzeria, Idraulico, Centro estetico, Dentista, Concessionaria auto, Cantina, ecc.), cercabili anche per sinonimi (es. digitando &quot;albergo&quot; o &quot;meccanico&quot;) con badge <code>GMB ✓</code>.</li>

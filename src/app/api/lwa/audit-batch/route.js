@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
-import { auditWebsite } from '@/utils/lwaAnalyzer';
+import { auditWebsite, computeGlobalOpportunityScore } from '@/utils/lwaAnalyzer';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -20,6 +20,13 @@ export async function POST(request) {
     const updatedLeads = await Promise.all(
       leads.map(async (lead) => {
         const audit = await auditWebsite(lead.website, { includeWhois: false });
+        const techHealth = audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0;
+        const computed = computeGlobalOpportunityScore({
+          technicalScore: techHealth,
+          designRating: lead.designRating || 'NONE',
+          reachable: Boolean(audit.reachable),
+          hasWebsite: Boolean(lead.website)
+        });
         const saved = await prisma.lwaLead.update({
           where: { id: lead.id },
           data: {
@@ -27,9 +34,9 @@ export async function POST(request) {
             reachable: Boolean(audit.reachable),
             httpStatus: audit.http_status,
             loadTimeMs: audit.load_time_ms,
-            technicalScore: audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0,
-            opportunityScore: audit.opportunity_score || 0,
-            opportunityLabel: audit.opportunity_label || 'Da verificare',
+            technicalScore: techHealth,
+            opportunityScore: computed.opportunityScore,
+            opportunityLabel: computed.opportunityLabel,
             normativaGrade: audit.normativa?.grade || 'nd',
             normativaScore: audit.normativa?.score || 0,
             cmsGrade: audit.cms?.grade || 'nd',

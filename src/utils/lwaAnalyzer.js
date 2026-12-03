@@ -1,12 +1,21 @@
 import tls from 'tls';
 import net from 'net';
+import http from 'http';
+import https from 'https';
+import zlib from 'zlib';
 import dns from 'dns/promises';
+
+const CLEAN_HEADERS = {
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8'
+};
 
 const BROWSER_HEADERS = {
   'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'it-IT,it;q=0.9,en;q=0.8'
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
+  'Upgrade-Insecure-Requests': '1'
 };
 
 const PRIVACY_RE = /(privacy[\s\-_]*policy|informativa[\s\-_]*privacy|tutela[\s\-_]*privacy|trattamento[\s\-_]*dati|gdpr|privacy)/i;
@@ -218,6 +227,176 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
   }
 }
 
+function fetchHtmlViaNodeHttp(url, timeoutMs = 8000, headers = CLEAN_HEADERS, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    let currentUrl = url;
+    let redirects = 0;
+
+    const doRequest = (target) => {
+      let parsed;
+      try {
+        parsed = new URL(target);
+      } catch (err) {
+        return reject(err);
+      }
+      const lib = parsed.protocol === 'https:' ? https : http;
+      const req = lib.request(
+        {
+          protocol: parsed.protocol,
+          hostname: parsed.hostname,
+          port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+          path: `${parsed.pathname || '/'}${parsed.search || ''}`,
+          method: 'GET',
+          headers: { ...headers, 'Accept-Encoding': 'gzip, deflate, br' },
+          timeout: timeoutMs,
+          rejectUnauthorized: false
+        },
+        (res) => {
+          const status = res.statusCode || 0;
+          if ([301, 302, 303, 307, 308].includes(status) && res.headers.location && redirects < maxRedirects) {
+            redirects++;
+            res.resume();
+            try {
+              currentUrl = new URL(res.headers.location, target).toString();
+              return doRequest(currentUrl);
+            } catch (err) {
+              return reject(err);
+            }
+          }
+
+          const chunks = [];
+          let totalBytes = 0;
+          const MAX_BYTES = 2 * 1024 * 1024;
+          res.on('data', (chunk) => {
+            if (totalBytes < MAX_BYTES) {
+              chunks.push(chunk);
+              totalBytes += chunk.length;
+            }
+          });
+          res.on('end', () => {
+            let buf = Buffer.concat(chunks);
+            const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+            try {
+              if (enc.includes('gzip')) buf = zlib.gunzipSync(buf);
+              else if (enc.includes('br')) buf = zlib.brotliDecompressSync(buf);
+              else if (enc.includes('deflate')) buf = zlib.inflateSync(buf);
+            } catch {}
+            const flatHeaders = {};
+            for (const [k, v] of Object.entries(res.headers || {})) {
+              flatHeaders[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : String(v || '');
+            }
+            resolve({
+              status,
+              finalUrl: currentUrl,
+              headers: flatHeaders,
+              html: buf.toString('utf8')
+            });
+          });
+          res.on('error', reject);
+        }
+      );
+      req.on('timeout', () => {
+        req.destroy(new Error('Request timeout'));
+      });
+      req.on('error', reject);
+      req.end();
+    };
+
+    doRequest(currentUrl);
+  });
+}
+
+function buildUrlCandidates(targetUrl) {
+  const list = [];
+  const pushUnique = (u) => {
+    if (u && !list.includes(u)) list.push(u);
+  };
+  pushUnique(targetUrl);
+  try {
+    const parsed = new URL(targetUrl);
+    const otherProto = parsed.protocol === 'https:' ? 'http:' : 'https:';
+    const toggledProto = `${otherProto}//${parsed.host}${parsed.pathname}${parsed.search}`;
+    pushUnique(toggledProto);
+
+    const hasWww = parsed.hostname.toLowerCase().startsWith('www.');
+    const altHost = hasWww ? parsed.hostname.slice(4) : `www.${parsed.hostname}`;
+    pushUnique(`https://${altHost}${parsed.pathname}${parsed.search}`);
+    pushUnique(`http://${altHost}${parsed.pathname}${parsed.search}`);
+  } catch {}
+  return list;
+}
+
+async function resilientFetchHtml(targetUrl) {
+  const candidates = buildUrlCandidates(targetUrl);
+  let lastError = null;
+  let lastStatus = null;
+  let lastUrl = targetUrl;
+  let lastHeaders = {};
+
+  // 1. Tenta sull'URL principale prima con CLEAN_HEADERS (evita blocchi WAF anti-spoofing tipo SiteGround)
+  //    e in fallback con BROWSER_HEADERS (per WAF che richiedono User-Agent browser).
+  const headerStrategies = [CLEAN_HEADERS, BROWSER_HEADERS];
+
+  for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+    const candidate = candidates[cIdx];
+    const timeoutMs = cIdx === 0 ? 9000 : 6500;
+    for (const hdrs of headerStrategies) {
+      try {
+        const resp = await fetchWithTimeout(candidate, { headers: hdrs, redirect: 'follow' }, timeoutMs);
+        lastStatus = resp.status;
+        lastUrl = resp.url || candidate;
+        lastHeaders = Object.fromEntries(resp.headers.entries());
+        if (resp.status < 400) {
+          const html = await resp.text();
+          if (html && html.length > 40) {
+            return { ok: true, status: resp.status, finalUrl: lastUrl, headers: lastHeaders, html, insecureTlsFallback: false };
+          }
+        }
+        // Se 403/406/429 riprova con l'altra strategia di header; se 404/5xx prova il candidato successivo
+        if (![403, 406, 429].includes(resp.status)) {
+          break;
+        }
+      } catch (err) {
+        const causeMsg = err?.cause?.code || err?.cause?.message || err?.message || 'Connessione fallita';
+        lastError = String(causeMsg);
+      }
+    }
+  }
+
+  // 2. Fallback Node http/https con rejectUnauthorized: false (gestisce certificati SSL scaduti o catene intermedie incomplete)
+  for (const candidate of candidates.slice(0, 2)) {
+    for (const hdrs of headerStrategies) {
+      try {
+        const res = await fetchHtmlViaNodeHttp(candidate, 7500, hdrs);
+        lastStatus = res.status;
+        lastUrl = res.finalUrl || candidate;
+        lastHeaders = res.headers || {};
+        if (res.status > 0 && res.status < 400 && res.html && res.html.length > 40) {
+          return {
+            ok: true,
+            status: res.status,
+            finalUrl: lastUrl,
+            headers: lastHeaders,
+            html: res.html,
+            insecureTlsFallback: candidate.startsWith('https://')
+          };
+        }
+      } catch (err) {
+        lastError = String(err?.code || err?.message || lastError || 'Connessione fallita');
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    finalUrl: lastUrl,
+    headers: lastHeaders,
+    html: '',
+    error: lastError ? lastError.slice(0, 160) : (lastStatus ? `HTTP ${lastStatus}` : 'Connessione fallita')
+  };
+}
+
 export function checkSslExpiry(hostname) {
   return new Promise((resolve) => {
     if (!hostname) return resolve({});
@@ -266,21 +445,24 @@ async function fetchSitemapLatestYear(baseUrl) {
     const parsed = new URL(baseUrl);
     const root = `${parsed.protocol}//${parsed.host}`;
     for (const p of ['/sitemap.xml', '/sitemap_index.xml']) {
-      try {
-        const resp = await fetchWithTimeout(`${root}${p}`, { headers: BROWSER_HEADERS, redirect: 'follow' }, 3500);
-        if (resp.ok) {
-          const text = await resp.text();
-          if (text.toLowerCase().includes('<lastmod>')) {
-            const years = [];
-            let m;
-            SITEMAP_YEAR_RE.lastIndex = 0;
-            while ((m = SITEMAP_YEAR_RE.exec(text)) !== null) {
-              years.push(parseInt(m[1], 10));
+      for (const hdrs of [CLEAN_HEADERS, BROWSER_HEADERS]) {
+        try {
+          const resp = await fetchWithTimeout(`${root}${p}`, { headers: hdrs, redirect: 'follow' }, 3500);
+          if (resp.ok) {
+            const text = await resp.text();
+            if (text.toLowerCase().includes('<lastmod>')) {
+              const years = [];
+              let m;
+              SITEMAP_YEAR_RE.lastIndex = 0;
+              while ((m = SITEMAP_YEAR_RE.exec(text)) !== null) {
+                years.push(parseInt(m[1], 10));
+              }
+              if (years.length) return Math.max(...years);
             }
-            if (years.length) return Math.max(...years);
           }
-        }
-      } catch {}
+          break;
+        } catch {}
+      }
     }
   } catch {}
   return null;
@@ -995,10 +1177,12 @@ export async function analyzeWhoisHosting(urlOrDomain, headers = null) {
       ? Promise.resolve(headers)
       : (async () => {
           for (const scheme of ['https', 'http']) {
-            try {
-              const r = await fetchWithTimeout(`${scheme}://${lookupHost}`, { headers: BROWSER_HEADERS, redirect: 'follow' }, 6000);
-              return Object.fromEntries(r.headers.entries());
-            } catch {}
+            for (const hdrs of [CLEAN_HEADERS, BROWSER_HEADERS]) {
+              try {
+                const r = await fetchWithTimeout(`${scheme}://${lookupHost}`, { headers: hdrs, redirect: 'follow' }, 5000);
+                return Object.fromEntries(r.headers.entries());
+              } catch {}
+            }
           }
           return {};
         })()
@@ -1128,40 +1312,16 @@ export async function auditWebsite(url, { includeWhois = false } = {}) {
   }
 
   const startMs = Date.now();
-  let html = '';
-  let headers = {};
-  let finalUrl = targetUrl;
+  const fetched = await resilientFetchHtml(targetUrl);
+  const html = fetched.html || '';
+  const headers = fetched.headers || {};
+  const finalUrl = fetched.finalUrl || targetUrl;
 
-  try {
-    const resp = await fetchWithTimeout(targetUrl, { headers: BROWSER_HEADERS, redirect: 'follow' }, 12000);
-    audit.http_status = resp.status;
-    finalUrl = resp.url || targetUrl;
-    audit.url_final = finalUrl;
-    headers = Object.fromEntries(resp.headers.entries());
-    if (resp.status < 400) {
-      html = await resp.text();
-      audit.reachable = true;
-    }
-  } catch (err) {
-    // Prova fallback HTTP se HTTPS ha fallito
-    if (targetUrl.startsWith('https://')) {
-      try {
-        const httpUrl = targetUrl.replace(/^https:\/\//i, 'http://');
-        const resp2 = await fetchWithTimeout(httpUrl, { headers: BROWSER_HEADERS, redirect: 'follow' }, 9000);
-        audit.http_status = resp2.status;
-        finalUrl = resp2.url || httpUrl;
-        audit.url_final = finalUrl;
-        headers = Object.fromEntries(resp2.headers.entries());
-        if (resp2.status < 400) {
-          html = await resp2.text();
-          audit.reachable = true;
-        }
-      } catch (err2) {
-        audit.error = String(err2?.message || err?.message || 'Connessione fallita').slice(0, 160);
-      }
-    } else {
-      audit.error = String(err?.message || 'Connessione fallita').slice(0, 160);
-    }
+  audit.http_status = fetched.status;
+  audit.url_final = finalUrl;
+  audit.reachable = Boolean(fetched.ok && html);
+  if (!audit.reachable) {
+    audit.error = fetched.error || 'Connessione fallita';
   }
 
   audit.load_time_ms = Date.now() - startMs;

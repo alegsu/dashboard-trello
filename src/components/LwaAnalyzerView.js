@@ -121,6 +121,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [selectedIds, setSelectedIds] = useState([]);
   const [promoting, setPromoting] = useState(false);
   const [runningLevel2, setRunningLevel2] = useState(false);
+  const [reauditing, setReauditing] = useState(false);
 
   // Detail Drawer
   const [detailLead, setDetailLead] = useState(null);
@@ -414,6 +415,43 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       showToast('Errore aggiornamento valutazione design');
     } finally {
       setUpdatingDesignId(null);
+    }
+  };
+
+  // 4b. RE-AUDIT SITI (es. siti precedentemente KO o da aggiornare)
+  const handleReauditLeads = async (idsToAudit) => {
+    if (!idsToAudit || idsToAudit.length === 0 || reauditing) return;
+    setReauditing(true);
+    try {
+      const BATCH_SIZE = 5;
+      let updatedCount = 0;
+      let recoveredCount = 0;
+      for (let i = 0; i < idsToAudit.length; i += BATCH_SIZE) {
+        const chunk = idsToAudit.slice(i, i + BATCH_SIZE);
+        const res = await fetch('/api/lwa/audit-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            campaignId: activeCampaign?.id || null,
+            leadIds: chunk
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const byId = new Map((data.leads || []).map(l => [l.id, l]));
+          updatedCount += byId.size;
+          recoveredCount += (data.leads || []).filter(l => l.reachable).length;
+          const update = (list) => list.map(l => byId.get(l.id) || l);
+          setLeads(update);
+          setQuickAudits(update);
+          setDetailLead(prev => (prev && byId.has(prev.id) ? byId.get(prev.id) : prev));
+        }
+      }
+      showToast(`🔄 Ri-analisi completata (${updatedCount} siti · ${recoveredCount} raggiungibili)!`);
+    } catch {
+      showToast('Errore durante la ri-analisi dei siti');
+    } finally {
+      setReauditing(false);
     }
   };
 
@@ -999,6 +1037,35 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', color: '#10b981' }}>
                 🎯 In Opportunità: <strong>{kpis.promoted}</strong>
               </span>
+              {(() => {
+                const retryableIds = leads
+                  .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
+                  .map(l => l.id);
+                if (retryableIds.length === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    disabled={reauditing}
+                    onClick={() => handleReauditLeads(retryableIds)}
+                    title="Ri-analizza i siti marcati come non raggiungibili con il nuovo motore anti-blocco"
+                    style={{
+                      fontSize: '0.76rem',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      background: 'rgba(59,130,246,0.16)',
+                      border: '1px solid rgba(59,130,246,0.45)',
+                      color: '#60a5fa',
+                      fontWeight: 700,
+                      cursor: reauditing ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <RefreshCw size={12} /> {reauditing ? 'Ri-analisi…' : `Ri-analizza KO (${retryableIds.length})`}
+                  </button>
+                );
+              })()}
             </div>
 
             <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1350,9 +1417,22 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                   </a>
                 )}
               </div>
-              <button type="button" onClick={() => setDetailLead(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                {detailLead.website && (
+                  <button
+                    type="button"
+                    disabled={reauditing}
+                    onClick={() => handleReauditLeads([detailLead.id])}
+                    title="Ri-analizza questo sito web"
+                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.74rem', fontWeight: 600, cursor: reauditing ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <RefreshCw size={12} /> {reauditing ? '…' : 'Ri-analizza'}
+                  </button>
+                )}
+                <button type="button" onClick={() => setDetailLead(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
             {/* 5° Pilastro: Valutazione Estetica & Breakdown Visivo (Tecnico vs Design) */}
