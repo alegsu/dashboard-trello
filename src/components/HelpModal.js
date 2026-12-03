@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.64.0 — Nuovo Tab Sperimentale &quot;🌿 Eco AI&quot; (Impatto Ecologico Prompt AI)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🧪 <strong>Tab Privato Sperimentale (Solo Ale):</strong> Aggiunto il nuovo simulatore <em>🌿 Eco AI</em> per stimare istantaneamente il costo ecologico di qualsiasi prompt <strong>senza elaborarlo con alcuna AI</strong> (calcolo 100% locale in tempo reale).</li>
+                  <li>🤖 <strong>10 Modelli AI più popolari e recenti a confronto:</strong> <em>Gemini 2.5 Flash, GPT-4o mini, Llama 4 Maverick, GPT-4o, Claude 4 Sonnet, Gemini 2.5 Pro, DeepSeek R1, GPT-5 / o3 Reasoning, Claude 4 Opus</em> e <em>Immagine/Video AI (Midjourney / Veo / Sora)</em> con grafico comparativo istantaneo e risparmio percentuale.</li>
+                  <li>💧 <strong>Unità di Misura ad Alto Impatto Visivo:</strong> Stima in tempo reale <strong>💧 Acqua evaporata</strong> (mL / Litri / bicchieri / bottigliette / docce), <strong>🐧 Ghiaccio dei Pinguini</strong> (cm²/m² di banchisa polare sciolta e habitat pinguini), <strong>🌳 Alberi &amp; CO₂</strong>, <strong>⚡ Energia</strong> (ricariche smartphone, km in auto, LED, caffè), moltiplicatore di scala (<em>1× → 100.000×</em>) e tasto <em>📋 Copia Report Impatto</em>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.63.0 — Catalogo Completo Ufficiale di tutte le 3.979 Categorie Google My Business Italia</h4>
                 <ul style={noteUlStyle}>
                   <li>📚 <strong>Tutte le 3.979 Categorie Ufficiali GMB Italia (con GCID):</strong> Integrato l&apos;intero dataset ufficiale italiano di Google Business Profile (inclusi <em>Cantiere navale</em>, <em>Fabbricanti di barche</em>, <em>Concessionario di barche</em>, <em>Fornitore di accessori nautici</em>, <em>Circolo nautico</em> e tutte le nicchie settoriali) con ricerca istantanea su nome, sinonimi e <code>gcid</code>.</li>

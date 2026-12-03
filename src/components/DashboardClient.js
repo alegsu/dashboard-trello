@@ -24,6 +24,7 @@ import NotificationPoller from './NotificationPoller';
 import LeaderboardModal from './LeaderboardModal';
 import CRMTab from './CRMTab';
 import BoatsAIView from './BoatsAIView';
+import EcoAIView from './EcoAIView';
 import { canAccessTab, getUserAllowedTabs } from '@/utils/permissions';
 import { Layout, Columns, Search, Filter, Tag, User, Folder, Target, Zap, Activity, Grid, List as ListIcon, Building, ShieldCheck, Edit2, Bell, HelpCircle, Clock, Menu, X, Trophy } from 'lucide-react';
 
@@ -368,7 +369,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.63.0
+              v2.64.0
             </span>
           </div>
 
@@ -536,14 +537,24 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
           </button>
           
           {isAlessandro && (
-            <button 
-              type="button"
-              className={`${styles.mobileActionBtn} ${view === 'boats-ai' ? styles.active : ''}`}
-              onClick={() => setView(view === 'boats-ai' ? 'kanban' : 'boats-ai')}
-              style={view === 'boats-ai' ? { background: '#06b6d4', color: '#fff', borderColor: '#06b6d4' } : { borderColor: '#06b6d4', color: '#06b6d4' }}
-            >
-              🚤 Barche AI
-            </button>
+            <>
+              <button 
+                type="button"
+                className={`${styles.mobileActionBtn} ${view === 'boats-ai' ? styles.active : ''}`}
+                onClick={() => setView(view === 'boats-ai' ? 'kanban' : 'boats-ai')}
+                style={view === 'boats-ai' ? { background: '#06b6d4', color: '#fff', borderColor: '#06b6d4' } : { borderColor: '#06b6d4', color: '#06b6d4' }}
+              >
+                🚤 Barche AI
+              </button>
+              <button 
+                type="button"
+                className={`${styles.mobileActionBtn} ${view === 'eco-ai' ? styles.active : ''}`}
+                onClick={() => setView(view === 'eco-ai' ? 'kanban' : 'eco-ai')}
+                style={view === 'eco-ai' ? { background: '#10b981', color: '#fff', borderColor: '#10b981' } : { borderColor: '#10b981', color: '#34d399' }}
+              >
+                🌿 Eco AI
+              </button>
+            </>
           )}
           
           {view === 'kanban' && (
@@ -700,21 +711,38 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 <button className={`${styles.navButton} ${view === 'management' ? styles.active : ''}`} onClick={() => setView('management')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem', color: 'var(--accent-primary)' }}>👑 Management</button>
               )}
               {isAlessandro && (
-                <button 
-                  className={`${styles.navButton} ${view === 'boats-ai' ? styles.active : ''}`} 
-                  onClick={() => setView('boats-ai')} 
-                  style={{ 
-                    padding: '0.3rem 0.6rem', 
-                    fontSize: '0.8rem', 
-                    color: '#06b6d4', 
-                    fontWeight: 700, 
-                    border: view === 'boats-ai' ? '1px solid #06b6d4' : '1px solid rgba(6, 182, 212, 0.4)',
-                    background: view === 'boats-ai' ? 'rgba(6, 182, 212, 0.15)' : 'transparent'
-                  }}
-                  title="Test Assistente Barche AI WhatsApp"
-                >
-                  🚤 Barche AI
-                </button>
+                <>
+                  <button 
+                    className={`${styles.navButton} ${view === 'boats-ai' ? styles.active : ''}`} 
+                    onClick={() => setView('boats-ai')} 
+                    style={{ 
+                      padding: '0.3rem 0.6rem', 
+                      fontSize: '0.8rem', 
+                      color: '#06b6d4', 
+                      fontWeight: 700, 
+                      border: view === 'boats-ai' ? '1px solid #06b6d4' : '1px solid rgba(6, 182, 212, 0.4)',
+                      background: view === 'boats-ai' ? 'rgba(6, 182, 212, 0.15)' : 'transparent'
+                    }}
+                    title="Test Assistente Barche AI WhatsApp"
+                  >
+                    🚤 Barche AI
+                  </button>
+                  <button 
+                    className={`${styles.navButton} ${view === 'eco-ai' ? styles.active : ''}`} 
+                    onClick={() => setView('eco-ai')} 
+                    style={{ 
+                      padding: '0.3rem 0.6rem', 
+                      fontSize: '0.8rem', 
+                      color: '#34d399', 
+                      fontWeight: 700, 
+                      border: view === 'eco-ai' ? '1px solid #10b981' : '1px solid rgba(16, 185, 129, 0.4)',
+                      background: view === 'eco-ai' ? 'rgba(16, 185, 129, 0.16)' : 'transparent'
+                    }}
+                    title="Sperimentale (Solo Ale): Calcolatore Costo Ecologico Prompt AI"
+                  >
+                    🌿 Eco AI
+                  </button>
+                </>
               )}
               <button className={styles.navButton} onClick={() => setShowLeaderboard(true)} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>
                 🏆 Classifica
@@ -1173,7 +1201,10 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
           {view === 'boats-ai' && isAlessandro && (
             <BoatsAIView currentUser={currentUser} />
           )}
-          {visibleBoards.length === 0 && view !== 'settings' && view !== 'archive' && view !== 'boats-ai' && (
+          {view === 'eco-ai' && isAlessandro && (
+            <EcoAIView currentUser={currentUser} />
+          )}
+          {visibleBoards.length === 0 && view !== 'settings' && view !== 'archive' && view !== 'boats-ai' && view !== 'eco-ai' && (
             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
               Nessuna bacheca disponibile o creata.
             </div>
@@ -1240,7 +1271,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.63.0
+              v2.64.0
             </div>
           </div>
         </div>
