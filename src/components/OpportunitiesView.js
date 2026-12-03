@@ -59,7 +59,7 @@ export const OPPORTUNITY_STATUSES = [
   { id: 'DA_VALUTARE', label: '🔎 Da valutare', color: '#8b5cf6' },
   { id: 'DA_CONTATTARE', label: '📞 Da contattare', color: '#f59e0b' },
   { id: 'CONTATTATA', label: '✉️ Contattata', color: '#06b6d4' },
-  { id: 'CONVERTITA', label: '🚀 In Pipeline Lead', color: '#10b981' },
+  { id: 'CONVERTITA', label: '📌 In Pipeline (Opportunità)', color: '#10b981' },
   { id: 'SCARTATA', label: '🗑️ Scartata', color: '#64748b' }
 ];
 
@@ -112,7 +112,7 @@ function normalizeInstagramUrl(ig) {
   return `https://instagram.com/${trimmed.replace(/^@/, '')}`;
 }
 
-function emptyDraft(currentUser) {
+function emptyDraft(currentUser, activeWorkspace = 'ShinyUp') {
   return {
     id: null,
     businessName: '',
@@ -124,7 +124,7 @@ function emptyDraft(currentUser) {
     contactName: '',
     email: '',
     phone: '',
-    brand: 'ShinyUp',
+    brand: activeWorkspace || 'ShinyUp',
     priority: 'MEDIA',
     status: 'NUOVA',
     flags: [],
@@ -156,6 +156,7 @@ export default function OpportunitiesView({
   opportunities = [],
   users = [],
   currentUser,
+  activeWorkspace = 'ShinyUp',
   onOpportunityCreated,
   onOpportunityUpdated,
   onOpportunityDeleted,
@@ -167,7 +168,7 @@ export default function OpportunitiesView({
   const [flagFilter, setFlagFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ACTIVE | ALL | <statusId>
   const [priorityFilter, setPriorityFilter] = useState('ALL');
-  const [brandFilter, setBrandFilter] = useState('ALL');
+  const [toastMsg, setToastMsg] = useState('');
 
   const [editing, setEditing] = useState(null);
   const [customFlagInput, setCustomFlagInput] = useState('');
@@ -235,7 +236,6 @@ export default function OpportunitiesView({
         if (String(o.sector || '').trim().toLowerCase() !== categoryFilter) return false;
       }
       if (priorityFilter !== 'ALL' && o.priority !== priorityFilter) return false;
-      if (brandFilter !== 'ALL' && o.brand !== brandFilter) return false;
       if (flagFilter === 'GROUP_WEB') {
         if (!(o.flags || []).some(f => ['DESIGN_BRUTTO', 'SITO_VECCHIO', 'SITO_MALE', 'SITO_ASSENTE', 'NON_A_NORMA', 'NO_HTTPS', 'SEO_DEBOLE', 'ECOMMERCE'].includes(f))) return false;
       } else if (flagFilter === 'GROUP_SOCIAL') {
@@ -259,11 +259,11 @@ export default function OpportunitiesView({
       }
       return true;
     });
-  }, [opportunities, search, categoryFilter, flagFilter, statusFilter, priorityFilter, brandFilter]);
+  }, [opportunities, search, categoryFilter, flagFilter, statusFilter, priorityFilter]);
 
   const openNew = () => {
     setCustomFlagInput('');
-    setEditing(emptyDraft(currentUser));
+    setEditing(emptyDraft(currentUser, activeWorkspace));
   };
 
   const openEdit = (opp) => {
@@ -416,7 +416,7 @@ export default function OpportunitiesView({
   };
 
   const handlePromote = async (opp) => {
-    if (!window.confirm(`Promuovere "${opp.businessName}" nella Pipeline Lead? Verrà creato un nuovo Lead con tutti i flag, link e note.`)) return;
+    if (opp.status === 'CONVERTITA' || promotingId === opp.id) return;
     setPromotingId(opp.id);
     try {
       const flagLabels = (opp.flags || []).map(f => FLAG_MAP[f] ? `${FLAG_MAP[f].emoji} ${FLAG_MAP[f].label}` : `🏷️ ${f}`);
@@ -438,7 +438,8 @@ export default function OpportunitiesView({
           contactName: opp.contactName || '',
           email: opp.email || '',
           phone: opp.phone || '',
-          brand: opp.brand || 'ShinyUp',
+          brand: opp.brand || activeWorkspace || 'ShinyUp',
+          status: 'OPPORTUNITA', // Passa direttamente nella colonna 🎯 Opportunità (NON nella colonna Lead!)
           source: 'Radar Opportunità',
           notes: notesParts,
           assignedToId: opp.spottedById || currentUser?.id || null
@@ -446,12 +447,12 @@ export default function OpportunitiesView({
       });
 
       if (!leadRes.ok) {
-        alert('Errore creazione Lead nella pipeline');
+        alert('Errore passaggio nella Pipeline');
         return;
       }
       const createdLead = await leadRes.json();
 
-      // Marca l'opportunità come CONVERTITA
+      // Marca l'opportunità come CONVERTITA (in pipeline)
       const oppRes = await fetch(`/api/opportunities/${opp.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -462,9 +463,10 @@ export default function OpportunitiesView({
       }
       onPromoteToLead?.(createdLead);
       if (editing?.id === opp.id) setEditing(null);
-      alert(`✅ "${opp.businessName}" spostata nella Pipeline Lead!`);
+      setToastMsg(`✅ "${opp.businessName}" aggiunta in Pipeline nella colonna 🎯 Opportunità!`);
+      setTimeout(() => setToastMsg(''), 3500);
     } catch {
-      alert('Errore durante la promozione a Lead');
+      alert('Errore durante il passaggio in Pipeline');
     } finally {
       setPromotingId(null);
     }
@@ -497,7 +499,12 @@ export default function OpportunitiesView({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative' }}>
+      {toastMsg && (
+        <div style={{ position: 'fixed', bottom: '1.5rem', right: '1.5rem', zIndex: 10001, background: '#10b981', color: '#fff', padding: '0.65rem 1.1rem', borderRadius: '8px', fontWeight: 700, fontSize: '0.84rem', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
+          {toastMsg}
+        </div>
+      )}
       {/* KPI Quick-Filter Strip */}
       <div style={{ padding: '0.9rem 2rem', display: 'flex', gap: '0.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap', alignItems: 'center' }}>
         <button
@@ -541,7 +548,7 @@ export default function OpportunitiesView({
           onClick={() => { setStatusFilter('CONVERTITA'); setPriorityFilter('ALL'); setFlagFilter('ALL'); }}
           style={{ textAlign: 'left', padding: '0.5rem 1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)', borderTop: '3px solid #10b981', cursor: 'pointer', color: 'inherit' }}
         >
-          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>🚀 Portate in Lead</div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>📌 In Pipeline (Opp.)</div>
           <strong style={{ fontSize: '1.15rem', color: '#10b981' }}>{stats.converted}</strong>
         </button>
 
@@ -622,12 +629,6 @@ export default function OpportunitiesView({
           {OPPORTUNITY_PRIORITIES.map(p => (
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
-        </select>
-
-        <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} style={{ padding: '0.42rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.82rem' }}>
-          <option value="ALL">Tutti i Brand</option>
-          <option value="ShinyUp">ShinyUp</option>
-          <option value="Daphlab">Daphlab</option>
         </select>
 
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.3rem', background: 'var(--bg-secondary)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
@@ -888,18 +889,41 @@ export default function OpportunitiesView({
                       ))}
                     </select>
 
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                      {opp.status !== 'CONVERTITA' && (
-                        <button
-                          type="button"
-                          onClick={() => handlePromote(opp)}
-                          disabled={promotingId === opp.id}
-                          title="Promuovi questa opportunità nella Pipeline Lead"
-                          style={{ padding: '4px 9px', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        >
-                          <ArrowRightCircle size={13} /> {promotingId === opp.id ? '…' : 'In Lead'}
-                        </button>
-                      )}
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                      <label
+                        title={
+                          opp.status === 'CONVERTITA'
+                            ? 'Già presente in Pipeline (colonna 🎯 Opportunità)'
+                            : 'Spunta per inviare automaticamente in Pipeline nella colonna 🎯 Opportunità (non Lead)'
+                        }
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '4px 9px',
+                          borderRadius: '6px',
+                          border: opp.status === 'CONVERTITA' ? '1px solid rgba(16,185,129,0.5)' : '1px solid rgba(16,185,129,0.65)',
+                          background: opp.status === 'CONVERTITA' ? 'rgba(16,185,129,0.16)' : 'rgba(16,185,129,0.08)',
+                          color: '#34d399',
+                          fontSize: '0.73rem',
+                          fontWeight: 700,
+                          cursor: opp.status === 'CONVERTITA' ? 'default' : 'pointer',
+                          userSelect: 'none'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={opp.status === 'CONVERTITA'}
+                          disabled={opp.status === 'CONVERTITA' || promotingId === opp.id}
+                          onChange={() => handlePromote(opp)}
+                          style={{ accentColor: '#10b981', cursor: opp.status === 'CONVERTITA' ? 'default' : 'pointer', margin: 0 }}
+                        />
+                        {promotingId === opp.id
+                          ? 'Invio…'
+                          : opp.status === 'CONVERTITA'
+                            ? 'In Pipeline'
+                            : 'In Pipeline'}
+                      </label>
                       <button
                         type="button"
                         onClick={() => openEdit(opp)}
@@ -1011,12 +1035,36 @@ export default function OpportunitiesView({
                         </select>
                       </td>
                       <td style={{ padding: '0.65rem 0.9rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'inline-flex', gap: '4px' }}>
-                          {opp.status !== 'CONVERTITA' && (
-                            <button type="button" onClick={() => handlePromote(opp)} title="Porta in Pipeline Lead" style={{ padding: '4px 8px', borderRadius: '5px', border: 'none', background: '#10b981', color: '#fff', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
-                              🚀 Lead
-                            </button>
-                          )}
+                        <div style={{ display: 'inline-flex', gap: '5px', alignItems: 'center' }}>
+                          <label
+                            title={
+                              opp.status === 'CONVERTITA'
+                                ? 'Già in Pipeline (colonna 🎯 Opportunità)'
+                                : 'Spunta per inviare in Pipeline nella colonna 🎯 Opportunità'
+                            }
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '3px 7px',
+                              borderRadius: '5px',
+                              border: '1px solid rgba(16,185,129,0.55)',
+                              background: opp.status === 'CONVERTITA' ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.08)',
+                              color: '#34d399',
+                              fontSize: '0.71rem',
+                              fontWeight: 700,
+                              cursor: opp.status === 'CONVERTITA' ? 'default' : 'pointer'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={opp.status === 'CONVERTITA'}
+                              disabled={opp.status === 'CONVERTITA' || promotingId === opp.id}
+                              onChange={() => handlePromote(opp)}
+                              style={{ accentColor: '#10b981', margin: 0 }}
+                            />
+                            {promotingId === opp.id ? '…' : 'Pipeline'}
+                          </label>
                           <button type="button" onClick={() => openEdit(opp)} style={{ padding: '4px 7px', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer' }}>
                             <Edit2 size={13} />
                           </button>
@@ -1093,10 +1141,11 @@ export default function OpportunitiesView({
               {/* Brand / Priority / Status / Design Rating */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.7rem' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Brand</label>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Spazio / Brand</label>
                   <select value={editing.brand} onChange={e => setEditing(p => ({ ...p, brand: e.target.value }))} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                    <option value="ShinyUp">ShinyUp</option>
-                    <option value="Daphlab">Daphlab</option>
+                    {Array.from(new Set([activeWorkspace, editing.brand, 'ShinyUp', 'Daphlab', 'Sitoh!'].filter(Boolean))).map(ws => (
+                      <option key={ws} value={ws}>{ws}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -1338,7 +1387,7 @@ export default function OpportunitiesView({
                   )}
                   {editing.id && editing.status !== 'CONVERTITA' && (
                     <button type="button" onClick={() => handlePromote(editing)} style={{ padding: '0.5rem 0.9rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', cursor: 'pointer', fontWeight: 700 }}>
-                      🚀 Porta in Pipeline Lead
+                      📌 Sposta in Pipeline (colonna Opportunità)
                     </button>
                   )}
                 </div>

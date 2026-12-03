@@ -6,6 +6,9 @@ export async function PUT(request, { params }) {
     const { id } = await params;
     const body = await request.json();
 
+    const existing = await prisma.lead.findUnique({ where: { id }, select: { status: true } });
+    const statusChanged = body.status !== undefined && existing && body.status !== existing.status;
+
     const updatedLead = await prisma.lead.update({
       where: { id },
       data: {
@@ -13,13 +16,17 @@ export async function PUT(request, { params }) {
         ...(body.contactName !== undefined && { contactName: body.contactName }),
         ...(body.email !== undefined && { email: body.email }),
         ...(body.phone !== undefined && { phone: body.phone }),
-        ...(body.value !== undefined && { value: body.value !== null ? parseFloat(body.value) : null }),
+        ...(body.value !== undefined && { value: body.value !== null && body.value !== '' ? parseFloat(body.value) : null }),
         ...(body.source !== undefined && { source: body.source }),
         ...(body.brand !== undefined && { brand: body.brand }),
         ...(body.status !== undefined && { status: body.status }),
+        ...(statusChanged && !body.stageEnteredAt ? { stageEnteredAt: new Date() } : {}),
+        ...(body.stageEnteredAt !== undefined && { stageEnteredAt: new Date(body.stageEnteredAt) }),
         ...(body.notes !== undefined && { notes: body.notes }),
-        ...(body.assignedToId !== undefined && { assignedToId: body.assignedToId }),
+        ...(body.assignedToId !== undefined && { assignedToId: body.assignedToId || null }),
         ...(body.nextActionDate !== undefined && { nextActionDate: body.nextActionDate ? new Date(body.nextActionDate) : null }),
+        ...(body.appointmentDate !== undefined && { appointmentDate: body.appointmentDate ? new Date(body.appointmentDate) : null }),
+        ...(body.appointmentNote !== undefined && { appointmentNote: body.appointmentNote || null }),
       },
       include: {
         assignedTo: true

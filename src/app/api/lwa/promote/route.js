@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 // POST /api/lwa/promote - Passa uno o più siti analizzati direttamente nelle Opportunità CRM
 export async function POST(request) {
   try {
-    const { leadIds, brand = 'ShinyUp', spottedById = null } = await request.json();
+    const { leadIds, brand = 'ShinyUp', workspace, spottedById = null } = await request.json();
     if (!Array.isArray(leadIds) || leadIds.length === 0) {
       return NextResponse.json({ error: 'Seleziona almeno un sito da passare in Opportunità' }, { status: 400 });
     }
@@ -29,7 +29,8 @@ export async function POST(request) {
         }
       }
 
-      const payload = mapLwaLeadToOpportunity(lead, { brand, spottedById });
+      const targetBrand = lead.workspace || workspace || brand || 'ShinyUp';
+      const payload = mapLwaLeadToOpportunity(lead, { brand: targetBrand, spottedById });
       const created = await prisma.opportunity.create({
         data: {
           businessName: payload.businessName,

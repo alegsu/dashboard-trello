@@ -24,6 +24,7 @@ import NotificationPoller from './NotificationPoller';
 import LeaderboardModal from './LeaderboardModal';
 import CRMTab from './CRMTab';
 import BoatsAIView from './BoatsAIView';
+import { canAccessTab, getUserAllowedTabs } from '@/utils/permissions';
 import { Layout, Columns, Search, Filter, Tag, User, Folder, Target, Zap, Activity, Grid, List as ListIcon, Building, ShieldCheck, Edit2, Bell, HelpCircle, Clock, Menu, X, Trophy } from 'lucide-react';
 
 export default function DashboardClient({ initialBoards: initialBoardsProp, initialLists: initialListsProp, initialCards: initialCardsProp, initialMembers, initialClients: initialClientsProp }) {
@@ -61,6 +62,16 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
   const [igFeedClientId, setIgFeedClientId] = useState('');
   const [selectedBoardId, setSelectedBoardId] = useState(visibleBoards.length > 0 ? visibleBoards[0].id : '');
   const [isHydrated, setIsHydrated] = useState(false);
+
+  // Protezione tab personalizzati: se l'utente non ha accesso alla vista attiva, spostalo sul primo tab consentito
+  useEffect(() => {
+    if (!currentUser) return;
+    const gatedTabs = ['kanban', 'social', 'projects', 'clients', 'accesses', 'crm', 'management'];
+    if (gatedTabs.includes(view) && !canAccessTab(currentUser, view)) {
+      const allowed = getUserAllowedTabs(currentUser);
+      setView(allowed[0] || 'settings');
+    }
+  }, [currentUser, view]);
 
   useEffect(() => {
     const board = visibleBoards.find(b => b.id === selectedBoardId);
@@ -357,7 +368,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.60.0
+              v2.61.0
             </span>
           </div>
 
@@ -667,16 +678,25 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
 
             {/* Nav Tabs merged into the same row */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <button className={`${styles.navButton} ${view === 'kanban' ? styles.active : ''}`} onClick={() => setView('kanban')} disabled={visibleBoards.length === 0} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📋 Kanban</button>
-              <button className={`${styles.navButton} ${view === 'social' ? styles.active : ''}`} onClick={() => setView('social')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📅 Social</button>
-
-              <button className={`${styles.navButton} ${view === 'projects' ? styles.active : ''}`} onClick={() => setView('projects')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>🏢 Progetti</button>
-              <button className={`${styles.navButton} ${view === 'clients' ? styles.active : ''}`} onClick={() => setView('clients')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>👥 Clienti</button>
-              <button className={`${styles.navButton} ${view === 'accesses' ? styles.active : ''}`} onClick={() => setView('accesses')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>🔑 Accessi</button>
-              {(currentUser?.role === 'admin' || currentUser?.hasCrmAccess) && (
+              {canAccessTab(currentUser, 'kanban') && (
+                <button className={`${styles.navButton} ${view === 'kanban' ? styles.active : ''}`} onClick={() => setView('kanban')} disabled={visibleBoards.length === 0} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📋 Kanban</button>
+              )}
+              {canAccessTab(currentUser, 'social') && (
+                <button className={`${styles.navButton} ${view === 'social' ? styles.active : ''}`} onClick={() => setView('social')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📅 Social</button>
+              )}
+              {canAccessTab(currentUser, 'projects') && (
+                <button className={`${styles.navButton} ${view === 'projects' ? styles.active : ''}`} onClick={() => setView('projects')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>🏢 Progetti</button>
+              )}
+              {canAccessTab(currentUser, 'clients') && (
+                <button className={`${styles.navButton} ${view === 'clients' ? styles.active : ''}`} onClick={() => setView('clients')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>👥 Clienti</button>
+              )}
+              {canAccessTab(currentUser, 'accesses') && (
+                <button className={`${styles.navButton} ${view === 'accesses' ? styles.active : ''}`} onClick={() => setView('accesses')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>🔑 Accessi</button>
+              )}
+              {canAccessTab(currentUser, 'crm') && (
                 <button className={`${styles.navButton} ${view === 'crm' ? styles.active : ''}`} onClick={() => setView('crm')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem', color: '#10b981' }}>🤝 Commerciale</button>
               )}
-              {currentUser?.role === 'admin' && (
+              {canAccessTab(currentUser, 'management') && (
                 <button className={`${styles.navButton} ${view === 'management' ? styles.active : ''}`} onClick={() => setView('management')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem', color: 'var(--accent-primary)' }}>👑 Management</button>
               )}
               {isAlessandro && (
@@ -916,34 +936,46 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, overflowY: 'auto' }}>
             <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', fontWeight: 'bold', padding: '0.4rem 0.2rem 0.2rem 0.2rem' }}>Aree Operative</div>
             
-            <button onClick={() => { setIsMobileMenuOpen(false); setView('kanban'); }} className={styles.navButton} style={{ background: view === 'kanban' ? 'var(--accent-primary)' : 'transparent', color: view === 'kanban' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'kanban' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              📋 Bacheca Kanban
-            </button>
+            {canAccessTab(currentUser, 'kanban') && (
+              <button onClick={() => { setIsMobileMenuOpen(false); setView('kanban'); }} className={styles.navButton} style={{ background: view === 'kanban' ? 'var(--accent-primary)' : 'transparent', color: view === 'kanban' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'kanban' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                📋 Bacheca Kanban
+              </button>
+            )}
             <button onClick={() => { setIsMobileMenuOpen(false); setView('my-tasks'); }} className={styles.navButton} style={{ background: view === 'my-tasks' ? 'var(--status-success)' : 'transparent', color: view === 'my-tasks' ? 'white' : 'var(--text-primary)', fontWeight: view === 'my-tasks' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
               🎯 La Mia Giornata
             </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setView('projects'); }} className={styles.navButton} style={{ background: view === 'projects' ? 'var(--accent-primary)' : 'transparent', color: view === 'projects' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'projects' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              🏢 Progetti & Obiettivi
-            </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setView('clients'); }} className={styles.navButton} style={{ background: view === 'clients' ? 'var(--accent-primary)' : 'transparent', color: view === 'clients' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'clients' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              👥 Clienti & Knowledge Base
-            </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setView('accesses'); }} className={styles.navButton} style={{ background: view === 'accesses' ? 'var(--accent-primary)' : 'transparent', color: view === 'accesses' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'accesses' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              🔑 Accessi & Password
-            </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('calendar'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'calendar' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'calendar' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              📅 Calendario Social
-            </button>
-            <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('ig-feed'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'ig-feed' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'ig-feed' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'ig-feed' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
-              📸 Feed Instagram
-            </button>
+            {canAccessTab(currentUser, 'projects') && (
+              <button onClick={() => { setIsMobileMenuOpen(false); setView('projects'); }} className={styles.navButton} style={{ background: view === 'projects' ? 'var(--accent-primary)' : 'transparent', color: view === 'projects' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'projects' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                🏢 Progetti & Obiettivi
+              </button>
+            )}
+            {canAccessTab(currentUser, 'clients') && (
+              <button onClick={() => { setIsMobileMenuOpen(false); setView('clients'); }} className={styles.navButton} style={{ background: view === 'clients' ? 'var(--accent-primary)' : 'transparent', color: view === 'clients' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'clients' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                👥 Clienti & Knowledge Base
+              </button>
+            )}
+            {canAccessTab(currentUser, 'accesses') && (
+              <button onClick={() => { setIsMobileMenuOpen(false); setView('accesses'); }} className={styles.navButton} style={{ background: view === 'accesses' ? 'var(--accent-primary)' : 'transparent', color: view === 'accesses' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'accesses' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                🔑 Accessi & Password
+              </button>
+            )}
+            {canAccessTab(currentUser, 'social') && (
+              <>
+                <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('calendar'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'calendar' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'calendar' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                  📅 Calendario Social
+                </button>
+                <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('ig-feed'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'ig-feed' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'ig-feed' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'ig-feed' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                  📸 Feed Instagram
+                </button>
+              </>
+            )}
             
-            {(currentUser?.role === 'admin' || currentUser?.hasCrmAccess) && (
+            {canAccessTab(currentUser, 'crm') && (
               <button onClick={() => { setIsMobileMenuOpen(false); setView('crm'); }} className={styles.navButton} style={{ background: view === 'crm' ? '#10b981' : 'transparent', color: view === 'crm' ? 'white' : '#10b981', fontWeight: view === 'crm' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
                 🤝 Commerciale CRM
               </button>
             )}
-            {currentUser?.role === 'admin' && (
+            {canAccessTab(currentUser, 'management') && (
               <button onClick={() => { setIsMobileMenuOpen(false); setView('management'); }} className={styles.navButton} style={{ background: view === 'management' ? 'var(--accent-primary)' : 'transparent', color: view === 'management' ? '#0f172a' : 'var(--accent-primary)', fontWeight: view === 'management' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
                 👑 Management
               </button>
@@ -1107,16 +1139,28 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               lists={initialLists || []}
               onRefresh={handleRefresh}
               setView={setView}
+              onUserPermissionsUpdated={(updatedUser) => {
+                if (currentUser && updatedUser && updatedUser.id === currentUser.id) {
+                  setCurrentUser(prev => ({
+                    ...prev,
+                    allowedTabs: updatedUser.allowedTabs,
+                    hasCrmAccess: updatedUser.hasCrmAccess
+                  }));
+                }
+              }}
             />
           )}
-          {view === 'crm' && (
+          {view === 'crm' && canAccessTab(currentUser, 'crm') && (
             <CRMTab 
               users={initialMembers}
               currentUser={currentUser}
+              activeBoard={visibleBoards.find(b => b.id === selectedBoardId)}
+              boards={visibleBoards}
+              onSelectBoard={setSelectedBoardId}
             />
           )}
 
-          {view === 'management' && (
+          {view === 'management' && canAccessTab(currentUser, 'management') && (
             <ManagementPanel 
               members={initialMembers} 
               clients={initialClients}
@@ -1196,7 +1240,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.60.0
+              v2.61.0
             </div>
           </div>
         </div>

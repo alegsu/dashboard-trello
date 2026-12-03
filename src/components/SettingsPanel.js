@@ -1,8 +1,9 @@
 "use client";
 import React, { useState } from 'react';
 import styles from './SettingsPanel.module.css';
+import { APP_TABS, getUserAllowedTabs, parseAllowedTabs } from '@/utils/permissions';
 
-export default function SettingsPanel({ members, boards, clients = [], lists = [], onRefresh, currentUser, setView }) {
+export default function SettingsPanel({ members, boards, clients = [], lists = [], onRefresh, currentUser, setView, onUserPermissionsUpdated }) {
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
@@ -19,6 +20,68 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
 
   const [liveMembers, setLiveMembers] = useState(members || []);
   const [liveBoards, setLiveBoards] = useState(boards || []);
+  const [savingTabsUserId, setSavingTabsUserId] = useState(null);
+
+  const handleToggleUserTab = async (member, tabKey) => {
+    try {
+      setSavingTabsUserId(member.id);
+      const currentTabs = getUserAllowedTabs(member);
+      const hasTab = currentTabs.includes(tabKey);
+      const nextTabs = hasTab
+        ? currentTabs.filter(t => t !== tabKey)
+        : [...currentTabs, tabKey];
+
+      const res = await fetch(`/api/users/${member.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowedTabs: nextTabs })
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setLiveMembers(prev =>
+          prev.map(m =>
+            m.id === member.id
+              ? { ...m, allowedTabs: updated.allowedTabs, hasCrmAccess: updated.hasCrmAccess }
+              : m
+          )
+        );
+        if (onUserPermissionsUpdated) {
+          onUserPermissionsUpdated(updated);
+        }
+      } else {
+        alert('Errore aggiornamento permessi tab');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Errore di connessione nel salvataggio permessi');
+    } finally {
+      setSavingTabsUserId(null);
+    }
+  };
+
+  const handleResetUserTabs = async (member) => {
+    try {
+      setSavingTabsUserId(member.id);
+      const res = await fetch(`/api/users/${member.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowedTabs: null })
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setLiveMembers(prev =>
+          prev.map(m => (m.id === member.id ? { ...m, allowedTabs: null } : m))
+        );
+        if (onUserPermissionsUpdated) {
+          onUserPermissionsUpdated(updated);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingTabsUserId(null);
+    }
+  };
 
   React.useEffect(() => {
     setLiveBoards(boards || []);
@@ -372,7 +435,7 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
               +
             </button>
           </div>
-          <p className={styles.subtitle}>Gestisci le credenziali per gli utenti (loro non potranno registrarsi da soli).</p>
+          <p className={styles.subtitle}>Gestisci le credenziali e assegna manualmente quali tab può vedere ciascun utente (gli utenti non personalizzati mantengono i permessi di default).</p>
 
           
           <div style={{ overflowX: 'auto', marginTop: '1rem', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
@@ -381,12 +444,15 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
                   <tr>
                     <th style={{ padding: '0.75rem 0.5rem', borderBottom: '1px solid var(--border-color)' }}>Utente</th>
                     <th style={{ padding: '0.75rem 0.5rem', borderBottom: '1px solid var(--border-color)' }}>Ruolo</th>
+                    <th style={{ padding: '0.75rem 0.5rem', borderBottom: '1px solid var(--border-color)' }}>Tab Visibili (assegnazione manuale)</th>
                     <th style={{ padding: '0.75rem 0.5rem', borderBottom: '1px solid var(--border-color)', textAlign: 'center' }}>Azioni</th>
                   </tr>
                 </thead>
                 <tbody>
                   {liveMembers.map(m => {
                     const isEditing = editingUserId === m.id;
+                    const userTabs = getUserAllowedTabs(m);
+                    const isCustomTabs = parseAllowedTabs(m.allowedTabs) !== null;
                     return (
                     <React.Fragment key={m.id}>
                       <tr style={{ borderBottom: '1px solid var(--border-color)', background: 'transparent' }}>
@@ -431,6 +497,66 @@ export default function SettingsPanel({ members, boards, clients = [], lists = [
                               {m.role === 'admin' ? 'Admin' : 'Utente'}
                             </span>
                           )}
+                        </td>
+
+                        <td style={{ padding: '0.5rem' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', alignItems: 'center', opacity: savingTabsUserId === m.id ? 0.6 : 1 }}>
+                            {APP_TABS.map(tab => {
+                              const enabled = userTabs.includes(tab.key);
+                              return (
+                                <button
+                                  key={tab.key}
+                                  type="button"
+                                  disabled={savingTabsUserId === m.id}
+                                  onClick={() => handleToggleUserTab(m, tab.key)}
+                                  title={`${tab.label}: ${tab.description} (${enabled ? 'Visibile' : 'Nascosto'})`}
+                                  style={{
+                                    padding: '0.2rem 0.5rem',
+                                    borderRadius: '999px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: enabled ? 700 : 500,
+                                    cursor: 'pointer',
+                                    border: enabled
+                                      ? (tab.key === 'crm' ? '1px solid #10b981' : '1px solid var(--accent-primary)')
+                                      : '1px solid var(--border-color)',
+                                    background: enabled
+                                      ? (tab.key === 'crm' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(59, 130, 246, 0.18)')
+                                      : 'transparent',
+                                    color: enabled
+                                      ? (tab.key === 'crm' ? '#34d399' : 'var(--text-primary)')
+                                      : 'var(--text-secondary)',
+                                    opacity: enabled ? 1 : 0.5,
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  {tab.icon} {tab.label}
+                                </button>
+                              );
+                            })}
+                            {isCustomTabs ? (
+                              <button
+                                type="button"
+                                disabled={savingTabsUserId === m.id}
+                                onClick={() => handleResetUserTabs(m)}
+                                title="Ripristina i permessi di default del ruolo"
+                                style={{
+                                  padding: '0.15rem 0.4rem',
+                                  borderRadius: '6px',
+                                  fontSize: '0.68rem',
+                                  background: 'transparent',
+                                  border: '1px dashed var(--border-color)',
+                                  color: 'var(--text-secondary)',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                ↺ Reset
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: '0.66rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginLeft: '0.2rem' }}>
+                                (default)
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td style={{ padding: '0.5rem', textAlign: 'center' }}>

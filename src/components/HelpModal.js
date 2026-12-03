@@ -150,6 +150,18 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.61.0 — Permessi Tab per Utente, CRM Isolato per Spazio di Lavoro &amp; Pipeline Semiautomatica</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔐 <strong>Assegnazione Manuale dei Tab per Utente:</strong> In <em>⚙️ Impostazioni &gt; 👥 Gestione Team</em> l&apos;Admin può ora attivare o nascondere singolarmente ogni sezione (<em>Kanban, Social, Progetti, Clienti, Accessi, Commerciale, Management</em>) per ciascun utente con un click, lasciando invariati i profili finché non vengono personalizzati manualmente.</li>
+                  <li>🏢 <strong>Area Commerciale Isolata per Spazio di Lavoro:</strong> Pipeline, Appuntamenti, Radar Opportunità e Analisi Web (LWA) sono ora completamente separati per bacheca/spazio (es. <em>Sitoh!</em>, <em>ShinyUp</em>, <em>Daphlab</em>), così ogni brand lavora solo sui propri contatti, ricerche e opportunità senza mescolamenti.</li>
+                  <li>⏱️ <strong>Pipeline Semiautomatica con Timer di Colonna &amp; Ordine di Priorità:</strong> Ogni lead avvia automaticamente un timer quando entra in una colonna (es. <em>Preventivo</em>, <em>1°/2°/3° Contatto</em>) mostrando da quanti giorni è fermo e segnalando in rosso quando raggiunge la soglia di ricontatto (SLA). In ogni colonna i lead sono ordinati <strong>dal meno recente in alto</strong> per avere subito chiara la priorità.</li>
+                  <li>⚙️ <strong>Colonne Pipeline Personalizzabili &amp; Fasi di Contatto:</strong> Nuovo pannello <em>Colonne &amp; Timer</em> per creare, rinominare, colorare, riordinare o eliminare colonne (incluse di serie <em>🎯 Opportunità</em>, <em>Da Contattare</em>, <em>1° Contatto</em>, <em>2° Contatto</em>, <em>3° Contatto</em>, <em>Preventivo</em>, <em>In Trattativa</em>) e impostare giorni SLA e promemoria d&apos;azione per ciascuna fase.</li>
+                  <li>📆 <strong>Calendario Appuntamenti Interno:</strong> Nuovo sotto-tab <em>📆 Appuntamenti</em> nel Commerciale con vista mensile interattiva e agenda cronologica per schedulare data, ora e nota d&apos;appuntamento direttamente su ogni lead (o cliccando <code>+</code> su qualsiasi giorno del calendario).</li>
+                  <li>📌 <strong>Flag Diretto &quot;In Pipeline&quot; da Opportunità → Colonna Opportunità:</strong> Nel tab <em>🎯 Opportunità</em> ogni scheda e riga dispone ora della spunta <em>In Pipeline</em> che trasferisce automaticamente l&apos;attività nella Pipeline commerciale dentro la colonna dedicata <strong>🎯 Opportunità</strong> (e non più in Lead).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.60.0 — 5° Pilastro Estetico (Design Bello/Brutto) &amp; Score Tecnico vs Design</h4>
                 <ul style={noteUlStyle}>
                   <li>🎨 <strong>Tendina &quot;Aspetto / Design del Sito&quot; nell&apos;Analisi Web &amp; Opportunità:</strong> Aggiunto il selettore rapido (<em>✨ Bello/Moderno</em>, <em>😐 Datato/Migliorabile</em>, <em>💀 Brutto/Obsoleto</em>) sia nella barra di analisi singola, sia nella tabella/dossier LWA, sia sulle card e nel modale di <em>🎯 Opportunità</em>.</li>

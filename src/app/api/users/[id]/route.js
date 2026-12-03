@@ -10,6 +10,29 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'Ruolo non valido' }, { status: 400 });
     }
 
+    let allowedTabsData = undefined;
+    let syncedCrmAccess = undefined;
+    if (body.allowedTabs !== undefined) {
+      if (body.allowedTabs === null) {
+        allowedTabsData = null;
+      } else if (Array.isArray(body.allowedTabs)) {
+        const cleaned = [...new Set(body.allowedTabs.filter(Boolean))];
+        allowedTabsData = JSON.stringify(cleaned);
+        syncedCrmAccess = cleaned.includes('crm');
+      } else if (typeof body.allowedTabs === 'string') {
+        try {
+          const parsed = JSON.parse(body.allowedTabs);
+          if (Array.isArray(parsed)) {
+            const cleaned = [...new Set(parsed.filter(Boolean))];
+            allowedTabsData = JSON.stringify(cleaned);
+            syncedCrmAccess = cleaned.includes('crm');
+          }
+        } catch {
+          return NextResponse.json({ error: 'Formato allowedTabs non valido' }, { status: 400 });
+        }
+      }
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id },
       data: {
@@ -28,6 +51,8 @@ export async function PUT(request, { params }) {
         ...(body.aiReportEnabled !== undefined && { aiReportEnabled: body.aiReportEnabled }),
         ...(body.aiCategorizeEnabled !== undefined && { aiCategorizeEnabled: body.aiCategorizeEnabled }),
         ...(body.hasCrmAccess !== undefined && { hasCrmAccess: body.hasCrmAccess }),
+        ...(syncedCrmAccess !== undefined && { hasCrmAccess: syncedCrmAccess }),
+        ...(allowedTabsData !== undefined && { allowedTabs: allowedTabsData }),
       }
     });
 

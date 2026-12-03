@@ -5,13 +5,18 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const workspace = searchParams.get('workspace');
+
     const leads = await prisma.lead.findMany({
+      where: workspace && workspace !== 'ALL' ? { brand: workspace } : undefined,
       include: {
         assignedTo: true
       },
-      orderBy: {
-        createdAt: 'desc'
-      }
+      orderBy: [
+        { stageEnteredAt: 'asc' },
+        { createdAt: 'asc' }
+      ]
     });
 
     return NextResponse.json(leads);
@@ -24,7 +29,21 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { companyName, contactName, email, phone, value, source, brand, assignedToId, notes, nextActionDate } = body;
+    const {
+      companyName,
+      contactName,
+      email,
+      phone,
+      value,
+      source,
+      brand,
+      status,
+      assignedToId,
+      notes,
+      nextActionDate,
+      appointmentDate,
+      appointmentNote
+    } = body;
 
     if (!companyName) {
       return NextResponse.json({ error: 'Il nome azienda è obbligatorio' }, { status: 400 });
@@ -39,10 +58,13 @@ export async function POST(request) {
         value: value ? parseFloat(value) : null,
         source,
         brand: brand || 'ShinyUp',
-        status: 'LEAD',
+        status: status || 'LEAD',
+        stageEnteredAt: new Date(),
         notes,
-        assignedToId,
-        nextActionDate: nextActionDate ? new Date(nextActionDate) : null
+        assignedToId: assignedToId || null,
+        nextActionDate: nextActionDate ? new Date(nextActionDate) : null,
+        appointmentDate: appointmentDate ? new Date(appointmentDate) : null,
+        appointmentNote: appointmentNote || null
       },
       include: {
         assignedTo: true

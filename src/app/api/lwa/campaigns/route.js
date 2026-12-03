@@ -3,17 +3,22 @@ import { prisma } from '@/utils/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const workspace = searchParams.get('workspace');
+    const wsFilter = workspace && workspace !== 'ALL' ? { workspace } : {};
+
     const [campaigns, quickAudits] = await Promise.all([
       prisma.lwaCampaign.findMany({
+        where: wsFilter,
         orderBy: { createdAt: 'desc' },
         include: {
           _count: { select: { leads: true } }
         }
       }),
       prisma.lwaLead.findMany({
-        where: { campaignId: null },
+        where: { campaignId: null, ...wsFilter },
         orderBy: { createdAt: 'desc' },
         take: 100
       })

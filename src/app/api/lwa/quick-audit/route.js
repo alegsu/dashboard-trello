@@ -9,7 +9,7 @@ export const maxDuration = 60;
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { url, businessName = '', sector = '', city = '', designRating = 'NONE', includeWhois = true } = body;
+    const { url, businessName = '', sector = '', city = '', designRating = 'NONE', includeWhois = true, workspace = 'ShinyUp' } = body;
 
     if (!url || !String(url).trim()) {
       return NextResponse.json({ error: 'Inserisci un URL valido da analizzare' }, { status: 400 });
@@ -37,6 +37,7 @@ export async function POST(request) {
 
     const saved = await prisma.lwaLead.create({
       data: {
+        workspace: String(workspace || 'ShinyUp').trim() || 'ShinyUp',
         campaignId: null, // Standalone single-site quick audit
         name: derivedName.slice(0, 120),
         category: String(sector || '').trim(),

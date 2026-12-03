@@ -22,9 +22,13 @@ function serializeOpportunity(opp) {
   };
 }
 
-export async function GET() {
+export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const workspace = searchParams.get('workspace');
+
     const list = await prisma.opportunity.findMany({
+      where: workspace && workspace !== 'ALL' ? { brand: workspace } : undefined,
       include: {
         spottedBy: { select: { id: true, name: true, email: true } }
       },

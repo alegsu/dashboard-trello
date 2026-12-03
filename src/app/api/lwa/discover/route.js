@@ -17,7 +17,8 @@ export async function POST(request) {
       excludeKeywords = '',
       companiesOnly = false,
       maxResults = 25,
-      createdById = null
+      createdById = null,
+      workspace = 'ShinyUp'
     } = body;
 
     if (!category || !String(category).trim()) {
@@ -45,8 +46,11 @@ export async function POST(request) {
       maxResults: Math.min(60, Math.max(5, parseInt(maxResults, 10) || 25))
     });
 
+    const cleanWorkspace = String(workspace || 'ShinyUp').trim() || 'ShinyUp';
+
     const campaign = await prisma.lwaCampaign.create({
       data: {
+        workspace: cleanWorkspace,
         category: String(category).trim(),
         region: String(region || city || '').trim(),
         caps: String(caps || '').trim(),
@@ -61,6 +65,7 @@ export async function POST(request) {
     for (const p of places) {
       const lead = await prisma.lwaLead.create({
         data: {
+          workspace: cleanWorkspace,
           campaignId: campaign.id,
           placeId: p.placeId || null,
           name: p.name,

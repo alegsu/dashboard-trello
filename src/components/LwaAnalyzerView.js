@@ -69,7 +69,7 @@ function getTechHealth(lead) {
   return Math.max(0, Math.min(100, 100 - rawTechOpp));
 }
 
-export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, onOpportunitySynced }) {
+export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyUp', onOpportunitiesPromoted, onOpportunitySynced }) {
   // API Key settings
   const [apiStatus, setApiStatus] = useState({ configured: false, masked: '' });
   const [showApiModal, setShowApiModal] = useState(false);
@@ -114,7 +114,6 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
   const [filterGrade, setFilterGrade] = useState('ALL');
   const [filterOppState, setFilterOppState] = useState('ALL'); // ALL | NOT_PROMOTED | PROMOTED
   const [selectedIds, setSelectedIds] = useState([]);
-  const [promoteBrand, setPromoteBrand] = useState('ShinyUp');
   const [promoting, setPromoting] = useState(false);
   const [runningLevel2, setRunningLevel2] = useState(false);
 
@@ -129,23 +128,26 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
 
   const loadHistory = useCallback(async () => {
     try {
+      const wsParam = encodeURIComponent(activeWorkspace || 'ShinyUp');
       const [resSet, resCamp] = await Promise.all([
         fetch('/api/lwa/settings', { cache: 'no-store' }),
-        fetch('/api/lwa/campaigns', { cache: 'no-store' })
+        fetch(`/api/lwa/campaigns?workspace=${wsParam}`, { cache: 'no-store' })
       ]);
       if (resSet.ok) setApiStatus(await resSet.json());
       if (resCamp.ok) {
         const data = await resCamp.json();
         setCampaigns(data.campaigns || []);
         setQuickAudits(data.quickAudits || []);
-        if (activeSource === 'quick') {
-          setLeads(data.quickAudits || []);
-        }
+        setActiveSource('quick');
+        setActiveCampaign(null);
+        setSelectedIds([]);
+        setDetailLead(null);
+        setLeads(data.quickAudits || []);
       }
     } catch (e) {
       console.error(e);
     }
-  }, [activeSource]);
+  }, [activeWorkspace]);
 
   useEffect(() => {
     loadHistory();
@@ -212,7 +214,8 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
           sector: quickSector.trim(),
           city: quickCity.trim(),
           designRating: quickDesign,
-          includeWhois: true
+          includeWhois: true,
+          workspace: activeWorkspace
         })
       });
       const data = await res.json();
@@ -260,7 +263,8 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
           excludeKeywords: discExclude.trim(),
           companiesOnly: discCompaniesOnly,
           maxResults: parseInt(discMax, 10) || 25,
-          createdById: currentUser?.id || null
+          createdById: currentUser?.id || null,
+          workspace: activeWorkspace
         })
       });
       const data = await res.json();
@@ -343,7 +347,8 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           leadIds: idsToPromote,
-          brand: promoteBrand,
+          brand: activeWorkspace,
+          workspace: activeWorkspace,
           spottedById: currentUser?.id || null
         })
       });
@@ -896,14 +901,9 @@ export default function LwaAnalyzerView({ currentUser, onOpportunitiesPromoted, 
                 ✓ {selectedIds.length} {selectedIds.length === 1 ? 'sito selezionato' : 'siti selezionati'}
               </strong>
 
-              <select
-                value={promoteBrand}
-                onChange={e => setPromoteBrand(e.target.value)}
-                style={{ padding: '0.35rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}
-              >
-                <option value="ShinyUp">Brand: ShinyUp</option>
-                <option value="Daphlab">Brand: Daphlab</option>
-              </select>
+              <span style={{ padding: '0.32rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 700 }}>
+                🏢 Spazio: {activeWorkspace}
+              </span>
 
               <button
                 type="button"

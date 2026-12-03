@@ -42,6 +42,7 @@ model User {
   
   // Accessi
   hasCrmAccess         Boolean @default(false)
+  allowedTabs          String? @db.Text // JSON array of allowed tab keys (null = default legacy access)
   
   // Impostazioni Notifiche
   notifyMentions       Boolean @default(true)
@@ -348,15 +349,33 @@ model Lead {
   source      String?
   brand       String   @default("ShinyUp")
   status      String   @default("LEAD")
+  stageEnteredAt DateTime @default(now()) // Timer ingresso nella colonna corrente
   notes       String?  @db.Text
   
   assignedToId String?
   assignedTo   User?   @relation("LeadAssignees", fields: [assignedToId], references: [id], onDelete: SetNull)
   
-  nextActionDate DateTime?
+  nextActionDate  DateTime?
+  appointmentDate DateTime? // Data e ora appuntamento a calendario interno CRM
+  appointmentNote String?   // Titolo / nota appuntamento
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
+}
+
+model CrmStage {
+  id             String   @id @default(cuid())
+  workspace      String   @default("ShinyUp")
+  slug           String
+  label          String
+  color          String   @default("#3b82f6")
+  order          Int      @default(0)
+  followUpDays   Int      @default(5) // Giorni dopo i quali scatta l'avviso ricontatto (predisposizione semiautomatica)
+  autoActionHint String?  // Azione prevista nella futura automazione semiautomatica
+  createdAt      DateTime @default(now())
+
+  @@unique([workspace, slug])
+  @@index([workspace, order])
 }
 
 model Opportunity {
@@ -390,6 +409,7 @@ model Opportunity {
 
 model LwaCampaign {
   id            String    @id @default(cuid())
+  workspace     String    @default("ShinyUp")
   category      String
   region        String    @default("")
   caps          String    @default("")
@@ -400,10 +420,13 @@ model LwaCampaign {
   leads         LwaLead[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+
+  @@index([workspace])
 }
 
 model LwaLead {
   id                 String       @id @default(cuid())
+  workspace          String       @default("ShinyUp")
   campaignId         String?
   campaign           LwaCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   placeId            String?
