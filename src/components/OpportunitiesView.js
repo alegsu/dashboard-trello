@@ -1133,7 +1133,7 @@ export default function OpportunitiesView({
                       <div style={{ padding: '0.22rem 0.45rem', fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-color)', marginBottom: '2px' }}>
                         📍 {GMB_TOTAL_COUNT.toLocaleString('it-IT')} Categorie GMB (o scrivi a mano)
                       </div>
-                      {searchGmbCategories(editing.sector, 18).map(cat => (
+                      {searchGmbCategories(editing.sector, 30).map(cat => (
                         <button
                           key={cat.gcid}
                           type="button"

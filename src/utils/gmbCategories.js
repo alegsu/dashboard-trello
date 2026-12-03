@@ -37,14 +37,18 @@ const POPULAR_RANK = new Map(POPULAR_GCIDS.map((id, idx) => [id, idx]));
 // Sinonimi comuni in italiano per trovare subito la categoria GMB ufficiale anche usando parole quotidiane
 const SYNONYM_KEYWORDS = {
   hotel: ['albergo', 'alberghi', 'hotellerie'],
+  restaurant: ['ristorante', 'ristoranti', 'trattoria', 'osteria'],
   farmstay: ['agriturismo', 'agriturismi', 'fattoria'],
+  pizzatakeaway: ['pizzeria da asporto', 'pizza al taglio', 'pizzeria al taglio', 'pizza asporto', 'pizzeria'],
+  pizza_restaurant: ['pizzeria', 'pizzerie', 'pizza'],
+  pizza_delivery_service: ['pizzeria a domicilio', 'pizza domicilio', 'pizza delivery'],
   shipyard: ['cantieri navali', 'nautica', 'refit', 'barche', 'yacht'],
   boat_dealer: ['nautica', 'rivenditore barche', 'yacht'],
   boat_builder: ['costruttore barche', 'nautica', 'cantieri'],
   boat_rental_service: ['charter', 'noleggio barche', 'gommoni'],
   marina: ['porto turistico', 'ormeggio', 'nautica'],
   winery: ['cantina', 'cantine', 'azienda vinicola', 'vino', 'vini'],
-  car_repair: ['meccanico', 'officina meccanica', 'autofficina'],
+  car_repair: ['meccanico', 'officina meccanica', 'autofficina', 'officine'],
   car_dealer: ['concessionaria auto', 'rivenditore auto', 'automobili'],
   gas_station: ['benzinaio', 'carburanti', 'stazione di servizio'],
   fuel_supplier: ['carburanti', 'gasolio', 'petroli'],
@@ -61,6 +65,8 @@ const SYNONYM_KEYWORDS = {
   wedding_venue: ['matrimoni', 'villa matrimoni', 'ricevimenti']
 };
 
+const IT_STOPWORDS = new Set(['di', 'da', 'del', 'della', 'dei', 'degli', 'delle', 'per', 'in', 'a', 'al', 'alla', 'alle', 'e', 'ed', 'con', 'su', 'nel', 'nella']);
+
 function stripAccents(str) {
   return String(str || '')
     .normalize('NFD')
@@ -68,15 +74,36 @@ function stripAccents(str) {
     .toLowerCase();
 }
 
+function italianStem(word) {
+  const w = stripAccents(word).replace(/[^a-z0-9]/g, '');
+  if (w.length <= 4) return w;
+  // Gestisce suffissi comuni italiani (es. pizzeria/pizzerie -> pizz, ristoranti/ristorante -> ristorant, cantieri -> cantier)
+  const stripped = w.replace(/(eria|erie|ieri|iere|tori|tore|trici|trice|isti|ista|iste|chi|che|ghi|ghe|ie|ia|io|i|e|o|a)$/, '');
+  return stripped.length >= 4 ? stripped : w.slice(0, Math.max(4, w.length - 1));
+}
+
+function tokenizeStemmed(str) {
+  return stripAccents(str)
+    .split(/[^a-z0-9]+/)
+    .filter(w => w && !IT_STOPWORDS.has(w))
+    .map(italianStem);
+}
+
 // Catalogo completo di tutte le 3.979 categorie ufficiali Google Business Profile (Italia / Italiano)
-export const GMB_CATEGORIES = RAW_GMB_IT.map(([gcid, label]) => ({
-  gcid,
-  label,
-  labelNorm: stripAccents(label),
-  googleType: PLACES_TABLE_A_TYPES.has(gcid) ? gcid : null,
-  popularRank: POPULAR_RANK.has(gcid) ? POPULAR_RANK.get(gcid) : 9999,
-  keywords: SYNONYM_KEYWORDS[gcid] || []
-}));
+export const GMB_CATEGORIES = RAW_GMB_IT.map(([gcid, label]) => {
+  const labelNorm = stripAccents(label);
+  const keywords = SYNONYM_KEYWORDS[gcid] || [];
+  const stems = tokenizeStemmed(`${label} ${keywords.join(' ')}`);
+  return {
+    gcid,
+    label,
+    labelNorm,
+    stems,
+    googleType: PLACES_TABLE_A_TYPES.has(gcid) ? gcid : null,
+    popularRank: POPULAR_RANK.has(gcid) ? POPULAR_RANK.get(gcid) : 9999,
+    keywords
+  };
+});
 
 export const GMB_TOTAL_COUNT = GMB_CATEGORIES.length;
 
@@ -98,7 +125,7 @@ export function findGmbCategory(input) {
   return BY_LABEL_NORM.get(norm) || BY_GCID.get(norm) || null;
 }
 
-export function searchGmbCategories(query, limit = 25) {
+export function searchGmbCategories(query, limit = 30) {
   const q = stripAccents(String(query || '').trim());
   if (!q) {
     return GMB_CATEGORIES
@@ -107,27 +134,41 @@ export function searchGmbCategories(query, limit = 25) {
       .slice(0, limit);
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const rawTokens = q.split(/[^a-z0-9]+/).filter(w => w && !IT_STOPWORDS.has(w));
+  const queryStems = rawTokens.map(italianStem);
   const scored = [];
 
   for (const cat of GMB_CATEGORIES) {
     let score = 0;
     if (cat.labelNorm === q || cat.gcid === q) {
-      score = 200;
+      score = 220;
     } else if (cat.labelNorm.startsWith(q)) {
-      score = 140;
+      score = 160;
     } else if (cat.labelNorm.includes(q)) {
-      score = 100;
-    } else if (tokens.length > 1 && tokens.every(t => cat.labelNorm.includes(t))) {
-      score = 85;
+      score = 120;
+    } else if (cat.keywords.length > 0 && cat.keywords.some(k => k === q)) {
+      score = 150;
     } else if (cat.keywords.length > 0 && cat.keywords.some(k => k.includes(q) || q.includes(k))) {
-      score = 75;
+      score = 105;
+    } else if (rawTokens.length > 0 && rawTokens.every(t => cat.labelNorm.includes(t))) {
+      score = 95;
+    } else if (
+      queryStems.length > 0 &&
+      queryStems.every(qs => cat.stems.some(cs => cs.startsWith(qs) || qs.startsWith(cs)))
+    ) {
+      // Match flessibile su radici italiane (es. "pizzeria da asporto" -> "Pizza da asporto", "ristoranti" -> "Ristorante")
+      score = 88;
+    } else if (
+      queryStems.length === 1 &&
+      queryStems[0].length >= 4 &&
+      cat.labelNorm.includes(queryStems[0])
+    ) {
+      score = 72;
     } else if (cat.gcid.includes(q)) {
       score = 50;
     }
 
     if (score > 0) {
-      // Leggero boost alle categorie più comuni a parità di match
       if (cat.popularRank < 9999) score += 12;
       scored.push({ cat, score });
     }

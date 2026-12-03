@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛠️ v2.64.1 — Ricerca Categorie GMB Intelligente (Plurali, Varianti &amp; Sinonimi Italiani)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔎 <strong>Matching Flessibile in Italiano su tutte le 3.979 Categorie GMB:</strong> Migliorato il motore di ricerca categorie in <em>🔬 Analisi Web (LWA)</em> (sia Rapida che Massiva) e <em>🎯 Opportunità</em> con riconoscimento automatico di plurali e varianti (es. digitando <em>&quot;pizzeria da asporto&quot;</em>, <em>&quot;pizzerie&quot;</em>, <em>&quot;ristoranti&quot;</em>, <em>&quot;cantieri navali&quot;</em>, <em>&quot;gelaterie&quot;</em>, <em>&quot;palestre&quot;</em> ora compaiono subito le categorie GMB ufficiali esatte come <code>Pizza da asporto</code>, <code>Pizzeria</code>, <code>Ristorante</code>, <code>Cantiere navale</code>).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.64.0 — Nuovo Tab Sperimentale &quot;🌿 Eco AI&quot; (Impatto Ecologico Prompt AI)</h4>
                 <ul style={noteUlStyle}>
                   <li>🧪 <strong>Tab Privato Sperimentale (Solo Ale):</strong> Aggiunto il nuovo simulatore <em>🌿 Eco AI</em> per stimare istantaneamente il costo ecologico di qualsiasi prompt <strong>senza elaborarlo con alcuna AI</strong> (calcolo 100% locale in tempo reale).</li>

@@ -552,7 +552,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   }, [leads]);
 
   const gmbSuggestions = useMemo(() => searchGmbCategories(discCategory, 30), [discCategory]);
-  const quickGmbSuggestions = useMemo(() => searchGmbCategories(quickSector, 20), [quickSector]);
+  const quickGmbSuggestions = useMemo(() => searchGmbCategories(quickSector, 30), [quickSector]);
   const matchedGmbCat = useMemo(() => findGmbCategory(discCategory), [discCategory]);
 
   // Filtered table rows
