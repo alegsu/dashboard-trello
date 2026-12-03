@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛠️ v2.61.1 — Hotfix Apertura Scheda Dossier in Analisi Web (LWA)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🐛 <strong>Fix Crash Apertura Scheda Ricerca Massiva/Singola LWA:</strong> Rimosso il residuo riferimento al selettore brand precedente nel cassetto dettaglio di <em>🔬 Analisi Web (LWA)</em> (ora allineato automaticamente allo spazio di lavoro attivo <code>🏢 Spazio</code>) e resi sicuri i campi durante la scansione live in corso.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.61.0 — Permessi Tab per Utente, CRM Isolato per Spazio di Lavoro &amp; Pipeline Semiautomatica</h4>
                 <ul style={noteUlStyle}>
                   <li>🔐 <strong>Assegnazione Manuale dei Tab per Utente:</strong> In <em>⚙️ Impostazioni &gt; 👥 Gestione Team</em> l&apos;Admin può ora attivare o nascondere singolarmente ogni sezione (<em>Kanban, Social, Progetti, Clienti, Accessi, Commerciale, Management</em>) per ciascun utente con un click, lasciando invariati i profili finché non vengono personalizzati manualmente.</li>

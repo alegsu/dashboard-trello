@@ -1145,8 +1145,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                   <h2 style={{ margin: 0, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{detailLead.name}</h2>
-                  <span style={{ padding: '2px 9px', borderRadius: '12px', fontSize: '0.78rem', fontWeight: 800, background: `${scoreColor(detailLead.opportunityScore)}22`, color: scoreColor(detailLead.opportunityScore), border: `1px solid ${scoreColor(detailLead.opportunityScore)}55` }}>
-                    Score {detailLead.opportunityScore}/100 · {detailLead.opportunityLabel}
+                  <span style={{ padding: '2px 9px', borderRadius: '12px', fontSize: '0.78rem', fontWeight: 800, background: `${scoreColor(detailLead.opportunityScore ?? 0)}22`, color: scoreColor(detailLead.opportunityScore ?? 0), border: `1px solid ${scoreColor(detailLead.opportunityScore ?? 0)}55` }}>
+                    Score {detailLead.opportunityScore ?? 0}/100 · {detailLead.opportunityLabel || (detailLead.analyzed ? 'N/D' : 'In analisi…')}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
@@ -1264,15 +1264,10 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                     <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>Passa questa analisi in Opportunità</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Compila automaticamente flag, servizi, contatti e leve commerciali.</div>
                   </div>
-                  <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
-                    <select
-                      value={promoteBrand}
-                      onChange={e => setPromoteBrand(e.target.value)}
-                      style={{ padding: '0.4rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}
-                    >
-                      <option value="ShinyUp">ShinyUp</option>
-                      <option value="Daphlab">Daphlab</option>
-                    </select>
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.76rem', fontWeight: 700 }}>
+                      🏢 {activeWorkspace}
+                    </span>
                     <button
                       type="button"
                       disabled={promoting}
