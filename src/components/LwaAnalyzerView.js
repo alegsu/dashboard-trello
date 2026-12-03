@@ -6,7 +6,7 @@ import {
   CheckSquare, Square, ArrowRightCircle, Download, Trash2, X,
   ExternalLink, Phone, Mail, Server, Sparkles, RefreshCw, MapPin, Copy
 } from 'lucide-react';
-import { GMB_CATEGORIES, findGmbCategory, searchGmbCategories } from '@/utils/gmbCategories';
+import { GMB_TOTAL_COUNT, POPULAR_GMB_LABELS, findGmbCategory, searchGmbCategories } from '@/utils/gmbCategories';
 
 const ITALIAN_REGIONS = [
   'Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna',
@@ -89,6 +89,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [quickUrl, setQuickUrl] = useState('');
   const [quickName, setQuickName] = useState('');
   const [quickSector, setQuickSector] = useState('');
+  const [showQuickGmbDropdown, setShowQuickGmbDropdown] = useState(false);
   const [quickCity, setQuickCity] = useState('');
   const [quickDesign, setQuickDesign] = useState('NONE');
   const [quickRunning, setQuickRunning] = useState(false);
@@ -550,7 +551,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'it'));
   }, [leads]);
 
-  const gmbSuggestions = useMemo(() => searchGmbCategories(discCategory, 20), [discCategory]);
+  const gmbSuggestions = useMemo(() => searchGmbCategories(discCategory, 30), [discCategory]);
+  const quickGmbSuggestions = useMemo(() => searchGmbCategories(quickSector, 20), [quickSector]);
   const matchedGmbCat = useMemo(() => findGmbCategory(discCategory), [discCategory]);
 
   // Filtered table rows
@@ -674,19 +676,54 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             placeholder="Nome attività (opz.)"
             style={{ flex: '1 1 150px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
           />
-          <input
-            type="text"
-            list="lwa-gmb-categories-list"
-            value={quickSector}
-            onChange={e => setQuickSector(e.target.value)}
-            placeholder="Categoria GMB (es. Hotel, Pizzeria…)"
-            style={{ flex: '0.9 1 140px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
-          />
-          <datalist id="lwa-gmb-categories-list">
-            {GMB_CATEGORIES.map(c => (
-              <option key={c.label} value={c.label} />
-            ))}
-          </datalist>
+          <div style={{ position: 'relative', flex: '0.9 1 150px' }}>
+            <input
+              type="text"
+              value={quickSector}
+              onFocus={() => setShowQuickGmbDropdown(true)}
+              onBlur={() => setTimeout(() => setShowQuickGmbDropdown(false), 180)}
+              onChange={e => { setQuickSector(e.target.value); setShowQuickGmbDropdown(true); }}
+              placeholder="Categoria GMB (es. Cantiere navale, Hotel…)"
+              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
+            />
+            {showQuickGmbDropdown && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  minWidth: '270px',
+                  maxHeight: '240px',
+                  overflowY: 'auto',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
+                  zIndex: 500,
+                  padding: '0.25rem'
+                }}
+              >
+                <div style={{ padding: '0.25rem 0.5rem', fontSize: '0.66rem', fontWeight: 700, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-color)', marginBottom: '2px' }}>
+                  📍 {GMB_TOTAL_COUNT.toLocaleString('it-IT')} Categorie GMB (o scrivi a mano)
+                </div>
+                {quickGmbSuggestions.map(cat => (
+                  <button
+                    key={cat.gcid}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setQuickSector(cat.label);
+                      setShowQuickGmbDropdown(false);
+                    }}
+                    style={{ width: '100%', textAlign: 'left', padding: '0.35rem 0.5rem', borderRadius: '5px', border: 'none', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer', fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', gap: '6px' }}
+                  >
+                    <span style={{ fontWeight: 600 }}>{cat.label}</span>
+                    <span style={{ fontSize: '0.64rem', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{cat.gcid}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <input
             type="text"
             value={quickCity}
@@ -790,15 +827,15 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                   )}
                 </div>
 
-                {showGmbDropdown && gmbSuggestions.length > 0 && (
+                {showGmbDropdown && (
                   <div
                     style={{
                       position: 'absolute',
                       top: 'calc(100% + 4px)',
                       left: 0,
                       right: 0,
-                      minWidth: '300px',
-                      maxHeight: '280px',
+                      minWidth: '320px',
+                      maxHeight: '300px',
                       overflowY: 'auto',
                       background: 'var(--bg-primary)',
                       border: '1px solid var(--border-color)',
@@ -808,12 +845,13 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                       padding: '0.3rem'
                     }}
                   >
-                    <div style={{ padding: '0.3rem 0.5rem', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--border-color)', marginBottom: '0.2rem' }}>
-                      📍 Categorie Ufficiali Google My Business ({gmbSuggestions.length})
+                    <div style={{ padding: '0.3rem 0.5rem', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--border-color)', marginBottom: '0.2rem', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>📍 Categorie Google My Business ({GMB_TOTAL_COUNT.toLocaleString('it-IT')})</span>
+                      <span>o scrivi a mano</span>
                     </div>
                     {gmbSuggestions.map(cat => (
                       <button
-                        key={cat.label}
+                        key={cat.gcid}
                         type="button"
                         onMouseDown={(e) => {
                           e.preventDefault();
@@ -824,7 +862,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                         style={{
                           width: '100%',
                           textAlign: 'left',
-                          padding: '0.42rem 0.55rem',
+                          padding: '0.4rem 0.55rem',
                           borderRadius: '6px',
                           border: 'none',
                           background: discCategory.toLowerCase() === cat.label.toLowerCase() ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
@@ -839,15 +877,45 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                       >
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 700 }}>{cat.label}</div>
-                          <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>{cat.group}</div>
+                          <div style={{ fontSize: '0.64rem', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
+                            gcid:{cat.gcid}
+                          </div>
                         </div>
                         {cat.googleType && (
-                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
-                            {cat.googleType}
+                          <span
+                            title="Supporta filtro esatto Google Places API"
+                            style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.16)', color: '#34d399', whiteSpace: 'nowrap', fontWeight: 700 }}
+                          >
+                            Exact ✓
                           </span>
                         )}
                       </button>
                     ))}
+                    {discCategory.trim() && !matchedGmbCat && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setDiscGoogleType(null);
+                          setShowGmbDropdown(false);
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '0.45rem 0.55rem',
+                          marginTop: '0.2rem',
+                          borderRadius: '6px',
+                          border: '1px dashed var(--border-color)',
+                          background: 'rgba(59, 130, 246, 0.1)',
+                          color: '#93c5fd',
+                          cursor: 'pointer',
+                          fontSize: '0.78rem',
+                          fontWeight: 600
+                        }}
+                      >
+                        ✍️ Usa categoria libera: &ldquo;{discCategory.trim()}&rdquo;
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

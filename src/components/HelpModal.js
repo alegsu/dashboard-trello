@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.63.0 — Catalogo Completo Ufficiale di tutte le 3.979 Categorie Google My Business Italia</h4>
+                <ul style={noteUlStyle}>
+                  <li>📚 <strong>Tutte le 3.979 Categorie Ufficiali GMB Italia (con GCID):</strong> Integrato l&apos;intero dataset ufficiale italiano di Google Business Profile (inclusi <em>Cantiere navale</em>, <em>Fabbricanti di barche</em>, <em>Concessionario di barche</em>, <em>Fornitore di accessori nautici</em>, <em>Circolo nautico</em> e tutte le nicchie settoriali) con ricerca istantanea su nome, sinonimi e <code>gcid</code>.</li>
+                  <li>✍️ <strong>Ricerca Istantanea + Inserimento Libero Sempre Disponibile:</strong> Il selettore ricercabile è ora attivo sia nella ricerca massiva LWA, sia nell&apos;analisi singolo sito, sia nel <em>🎯 Radar Opportunità</em>, con opzione esplicita <em>✍️ Usa categoria libera</em> per qualsiasi ricerca personalizzata a mano.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛠️ v2.62.1 — Fix Falsi &quot;Sito Non Raggiungibile&quot; in LWA (SiteGround / WAF / SSL) + Ri-Analisi Rapida</h4>
                 <ul style={noteUlStyle}>
                   <li>🌐 <strong>Motore Fetch Multi-Strategia Anti-Blocco:</strong> Risolto il blocco che marcava falsamente come <em>&quot;Non raggiungibile&quot;</em> molti siti italiani (in particolare ospitati su <strong>SiteGround</strong> e firewall anti-spoofing). LWA usa ora header puliti in prima battuta con fallback automatico browser, protocollo <code>HTTP ↔ HTTPS</code>, variante <code>www.</code> e recupero HTML anche in presenza di catene SSL incomplete/scadute (segnalandole correttamente nella Normativa GDPR).</li>

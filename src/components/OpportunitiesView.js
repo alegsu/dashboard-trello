@@ -4,7 +4,7 @@ import {
   Search, Plus, Globe, Phone, Mail, Edit2,
   Trash2, ArrowRightCircle, LayoutGrid, List, X
 } from 'lucide-react';
-import { GMB_CATEGORIES } from '@/utils/gmbCategories';
+import { POPULAR_GMB_LABELS, searchGmbCategories, GMB_TOTAL_COUNT } from '@/utils/gmbCategories';
 
 function IgIcon({ size = 13 }) {
   return (
@@ -138,7 +138,7 @@ function emptyDraft(currentUser, activeWorkspace = 'ShinyUp') {
   };
 }
 
-const DEFAULT_CATEGORIES = GMB_CATEGORIES.map(c => c.label);
+const DEFAULT_CATEGORIES = POPULAR_GMB_LABELS;
 
 export default function OpportunitiesView({
   opportunities = [],
@@ -159,6 +159,7 @@ export default function OpportunitiesView({
   const [toastMsg, setToastMsg] = useState('');
 
   const [editing, setEditing] = useState(null);
+  const [showOppGmbDropdown, setShowOppGmbDropdown] = useState(false);
   const [customFlagInput, setCustomFlagInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [promotingId, setPromotingId] = useState(null);
@@ -1102,18 +1103,53 @@ export default function OpportunitiesView({
                     style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   />
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📂 Categoria Attività</label>
+                <div style={{ position: 'relative' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>📂 Categoria Attività (GMB)</label>
                   <input
-                    list="opportunity-categories-list"
                     value={editing.sector}
-                    onChange={e => setEditing(p => ({ ...p, sector: e.target.value }))}
-                    placeholder="es. Pizzeria, Hotel, Carburanti…"
+                    onFocus={() => setShowOppGmbDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowOppGmbDropdown(false), 180)}
+                    onChange={e => { setEditing(p => ({ ...p, sector: e.target.value })); setShowOppGmbDropdown(true); }}
+                    placeholder="es. Cantiere navale, Hotel, Pizzeria…"
                     style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                   />
-                  <datalist id="opportunity-categories-list">
-                    {categorySuggestions.map(cat => <option key={cat} value={cat} />)}
-                  </datalist>
+                  {showOppGmbDropdown && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 4px)',
+                        left: 0,
+                        minWidth: '280px',
+                        maxHeight: '220px',
+                        overflowY: 'auto',
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '8px',
+                        boxShadow: '0 10px 25px rgba(0,0,0,0.45)',
+                        zIndex: 600,
+                        padding: '0.25rem'
+                      }}
+                    >
+                      <div style={{ padding: '0.22rem 0.45rem', fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-color)', marginBottom: '2px' }}>
+                        📍 {GMB_TOTAL_COUNT.toLocaleString('it-IT')} Categorie GMB (o scrivi a mano)
+                      </div>
+                      {searchGmbCategories(editing.sector, 18).map(cat => (
+                        <button
+                          key={cat.gcid}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setEditing(p => ({ ...p, sector: cat.label }));
+                            setShowOppGmbDropdown(false);
+                          }}
+                          style={{ width: '100%', textAlign: 'left', padding: '0.32rem 0.45rem', borderRadius: '5px', border: 'none', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer', fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', gap: '6px' }}
+                        >
+                          <span style={{ fontWeight: 600 }}>{cat.label}</span>
+                          <span style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{cat.gcid}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Città / Zona</label>
