@@ -4,6 +4,7 @@ import {
   Search, Plus, Globe, Phone, Mail, Edit2,
   Trash2, ArrowRightCircle, LayoutGrid, List, X
 } from 'lucide-react';
+import { GMB_CATEGORIES } from '@/utils/gmbCategories';
 
 function IgIcon({ size = 13 }) {
   return (
@@ -137,20 +138,7 @@ function emptyDraft(currentUser, activeWorkspace = 'ShinyUp') {
   };
 }
 
-const DEFAULT_CATEGORIES = [
-  'Hotel / Ospitalità',
-  'Ristorante / Pizzeria',
-  'Carburanti / Energia',
-  'Cantina / Food & Wine',
-  'Nautica',
-  'Studio Professionale',
-  'Edilizia / Artigiani',
-  'E-commerce / Retail',
-  'Benessere / Estetica',
-  'Manifattura / B2B',
-  'Immobiliare',
-  'Automotive'
-];
+const DEFAULT_CATEGORIES = GMB_CATEGORIES.map(c => c.label);
 
 export default function OpportunitiesView({
   opportunities = [],

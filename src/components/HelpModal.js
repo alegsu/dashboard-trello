@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.62.0 — Categorie Ufficiali Google My Business (GMB) in LWA &amp; Radar Opportunità</h4>
+                <ul style={noteUlStyle}>
+                  <li>📍 <strong>Selettore Ricercabile Categorie Google My Business:</strong> Nella ricerca massiva <em>🔬 Analisi Web (LWA)</em> è ora presente il catalogo ufficiale delle categorie italiane Google Business Profile (Hotel, Agriturismo, Pizzeria, Idraulico, Centro estetico, Dentista, Concessionaria auto, Cantina, ecc.), cercabili anche per sinonimi (es. digitando &quot;albergo&quot; o &quot;meccanico&quot;) con badge <code>GMB ✓</code>.</li>
+                  <li>🎯 <strong>Filtro Nativo Google Places (<code>includedType</code> + Modalità Esatta):</strong> Quando selezioni una categoria GMB mappata su Google Places API, la ricerca usa nativamente il tipo ufficiale Google con opzione <em>🎯 Solo categoria GMB esatta</em> (con fallback automatico di sicurezza) e salva la categoria primaria GMB restituita da Google su ogni azienda.</li>
+                  <li>📂 <strong>Badge &amp; Filtro Categorie GMB in LWA e Opportunità:</strong> Ogni riga della tabella LWA mostra ora il badge cliccabile della categoria GMB con filtro a tendina in alto, e il <em>🎯 Radar Opportunità</em> condivide lo stesso catalogo ufficiale GMB così le categorie restano sempre coerenti dall&apos;analisi fino alla Pipeline!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛠️ v2.61.1 — Hotfix Apertura Scheda Dossier in Analisi Web (LWA)</h4>
                 <ul style={noteUlStyle}>
                   <li>🐛 <strong>Fix Crash Apertura Scheda Ricerca Massiva/Singola LWA:</strong> Rimosso il residuo riferimento al selettore brand precedente nel cassetto dettaglio di <em>🔬 Analisi Web (LWA)</em> (ora allineato automaticamente allo spazio di lavoro attivo <code>🏢 Spazio</code>) e resi sicuri i campi durante la scansione live in corso.</li>

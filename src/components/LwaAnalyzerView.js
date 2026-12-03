@@ -6,6 +6,7 @@ import {
   CheckSquare, Square, ArrowRightCircle, Download, Trash2, X,
   ExternalLink, Phone, Mail, Server, Sparkles, RefreshCw, MapPin, Copy
 } from 'lucide-react';
+import { GMB_CATEGORIES, findGmbCategory, searchGmbCategories } from '@/utils/gmbCategories';
 
 const ITALIAN_REGIONS = [
   'Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna',
@@ -97,6 +98,9 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   // Places Discovery Form
   const [showDiscoveryPanel, setShowDiscoveryPanel] = useState(false);
   const [discCategory, setDiscCategory] = useState('');
+  const [discGoogleType, setDiscGoogleType] = useState(null);
+  const [discStrictCategory, setDiscStrictCategory] = useState(false);
+  const [showGmbDropdown, setShowGmbDropdown] = useState(false);
   const [discRegion, setDiscRegion] = useState('');
   const [discCity, setDiscCity] = useState('');
   const [discCaps, setDiscCaps] = useState('');
@@ -110,6 +114,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
   // Table Filters & Selection
   const [filterSearch, setFilterSearch] = useState('');
+  const [filterCategory, setFilterCategory] = useState('ALL');
   const [filterWebsite, setFilterWebsite] = useState('ALL');
   const [filterGrade, setFilterGrade] = useState('ALL');
   const [filterOppState, setFilterOppState] = useState('ALL'); // ALL | NOT_PROMOTED | PROMOTED
@@ -141,6 +146,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
         setActiveSource('quick');
         setActiveCampaign(null);
         setSelectedIds([]);
+        setFilterCategory('ALL');
         setDetailLead(null);
         setLeads(data.quickAudits || []);
       }
@@ -155,6 +161,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
   const selectCampaign = async (campId) => {
     setSelectedIds([]);
+    setFilterCategory('ALL');
     if (campId === 'quick') {
       setActiveSource('quick');
       setActiveCampaign(null);
@@ -256,6 +263,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: discCategory.trim(),
+          googleType: discGoogleType || findGmbCategory(discCategory)?.googleType || null,
+          strictCategory: Boolean(discStrictCategory),
           region: discRegion,
           city: discCity.trim(),
           caps: discCaps.trim(),
@@ -490,10 +499,27 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     XLSX.writeFile(wb, `ShinyUp_Analisi_Web_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
+  // Distinct GMB categories returned in current view
+  const leadCategories = useMemo(() => {
+    const map = new Map();
+    for (const l of leads) {
+      const cat = String(l.category || '').trim();
+      if (!cat) continue;
+      const key = cat.toLowerCase();
+      if (!map.has(key)) map.set(key, { key, label: cat, count: 0 });
+      map.get(key).count++;
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'it'));
+  }, [leads]);
+
+  const gmbSuggestions = useMemo(() => searchGmbCategories(discCategory, 20), [discCategory]);
+  const matchedGmbCat = useMemo(() => findGmbCategory(discCategory), [discCategory]);
+
   // Filtered table rows
   const filteredLeads = useMemo(() => {
     const q = filterSearch.trim().toLowerCase();
     return leads.filter(l => {
+      if (filterCategory !== 'ALL' && String(l.category || '').trim().toLowerCase() !== filterCategory) return false;
       if (filterWebsite === 'without' && l.website && l.reachable) return false;
       if (filterWebsite === 'with' && !l.website) return false;
       if (filterGrade !== 'ALL') {
@@ -510,7 +536,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       }
       return true;
     });
-  }, [leads, filterSearch, filterWebsite, filterGrade, filterOppState]);
+  }, [leads, filterSearch, filterCategory, filterWebsite, filterGrade, filterOppState]);
 
   const kpis = useMemo(() => ({
     total: leads.length,
@@ -612,11 +638,17 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
           />
           <input
             type="text"
+            list="lwa-gmb-categories-list"
             value={quickSector}
             onChange={e => setQuickSector(e.target.value)}
-            placeholder="Categoria (es. Hotel, Carburanti…)"
-            style={{ flex: '0.8 1 120px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
+            placeholder="Categoria GMB (es. Hotel, Pizzeria…)"
+            style={{ flex: '0.9 1 140px', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
           />
+          <datalist id="lwa-gmb-categories-list">
+            {GMB_CATEGORIES.map(c => (
+              <option key={c.label} value={c.label} />
+            ))}
+          </datalist>
           <input
             type="text"
             value={quickCity}
@@ -671,14 +703,116 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.6rem' }}>
-              <input
-                required
-                value={discCategory}
-                onChange={e => setDiscCategory(e.target.value)}
-                placeholder="Tipologia attività * (es. hotel, cantine…)"
-                style={{ padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.84rem' }}
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.6rem' }}>
+              {/* Searchable Official Google Business Profile (GMB) Category Picker */}
+              <div style={{ position: 'relative' }}>
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <input
+                    required
+                    value={discCategory}
+                    onFocus={() => setShowGmbDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowGmbDropdown(false), 180)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setDiscCategory(val);
+                      const m = findGmbCategory(val);
+                      setDiscGoogleType(m?.googleType || null);
+                      setShowGmbDropdown(true);
+                    }}
+                    placeholder="Categoria Google My Business * (es. Hotel, Idraulico…)"
+                    style={{
+                      width: '100%',
+                      padding: '0.5rem 0.7rem',
+                      paddingRight: matchedGmbCat ? '62px' : '0.7rem',
+                      borderRadius: '6px',
+                      border: matchedGmbCat ? '1px solid #10b981' : '1px solid var(--border-color)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.84rem'
+                    }}
+                  />
+                  {matchedGmbCat && (
+                    <span
+                      title={matchedGmbCat.googleType ? `Categoria GMB ufficiale (Google Places type: ${matchedGmbCat.googleType})` : 'Categoria GMB ufficiale'}
+                      style={{
+                        position: 'absolute',
+                        right: '6px',
+                        fontSize: '0.65rem',
+                        fontWeight: 800,
+                        padding: '2px 6px',
+                        borderRadius: '10px',
+                        background: 'rgba(16, 185, 129, 0.18)',
+                        color: '#10b981',
+                        border: '1px solid rgba(16, 185, 129, 0.45)',
+                        pointerEvents: 'none'
+                      }}
+                    >
+                      GMB ✓
+                    </span>
+                  )}
+                </div>
+
+                {showGmbDropdown && gmbSuggestions.length > 0 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 4px)',
+                      left: 0,
+                      right: 0,
+                      minWidth: '300px',
+                      maxHeight: '280px',
+                      overflowY: 'auto',
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+                      zIndex: 500,
+                      padding: '0.3rem'
+                    }}
+                  >
+                    <div style={{ padding: '0.3rem 0.5rem', fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--border-color)', marginBottom: '0.2rem' }}>
+                      📍 Categorie Ufficiali Google My Business ({gmbSuggestions.length})
+                    </div>
+                    {gmbSuggestions.map(cat => (
+                      <button
+                        key={cat.label}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setDiscCategory(cat.label);
+                          setDiscGoogleType(cat.googleType || null);
+                          setShowGmbDropdown(false);
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '0.42rem 0.55rem',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: discCategory.toLowerCase() === cat.label.toLowerCase() ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
+                          color: 'var(--text-primary)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700 }}>{cat.label}</div>
+                          <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>{cat.group}</div>
+                        </div>
+                        {cat.googleType && (
+                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                            {cat.googleType}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <select
                 value={discRegion}
                 onChange={e => setDiscRegion(e.target.value)}
@@ -726,6 +860,15 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 <input type="checkbox" checked={discCompaniesOnly} onChange={e => setDiscCompaniesOnly(e.target.checked)} />
                 Solo sedi / aziende (S.r.l., S.p.A.)
               </label>
+              {(discGoogleType || matchedGmbCat?.googleType) && (
+                <label
+                  title="Usa strictTypeFiltering su Google Places API per restituire SOLO attività con questa categoria primaria GMB"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: '#34d399', cursor: 'pointer', fontWeight: 600 }}
+                >
+                  <input type="checkbox" checked={discStrictCategory} onChange={e => setDiscStrictCategory(e.target.checked)} />
+                  🎯 Solo categoria GMB esatta ({discGoogleType || matchedGmbCat?.googleType})
+                </label>
+              )}
               <button
                 type="submit"
                 disabled={discRunning}
@@ -866,6 +1009,25 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 placeholder="Filtra risultati…"
                 style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.8rem', width: '165px' }}
               />
+              {leadCategories.length > 1 && (
+                <select
+                  value={filterCategory}
+                  onChange={e => setFilterCategory(e.target.value)}
+                  style={{
+                    padding: '0.35rem 0.5rem',
+                    borderRadius: '6px',
+                    border: filterCategory !== 'ALL' ? '1px solid #8b5cf6' : '1px solid var(--border-color)',
+                    background: filterCategory !== 'ALL' ? 'rgba(139, 92, 246, 0.14)' : 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.78rem'
+                  }}
+                >
+                  <option value="ALL">📂 Tutte le Categorie GMB</option>
+                  {leadCategories.map(c => (
+                    <option key={c.key} value={c.key}>{c.label} ({c.count})</option>
+                  ))}
+                </select>
+              )}
               <select value={filterWebsite} onChange={e => setFilterWebsite(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
                 <option value="ALL">Tutti i siti</option>
                 <option value="without">Senza sito / KO</option>
@@ -1039,9 +1201,33 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                               ) : (
                                 <span style={{ color: '#ef4444', fontWeight: 600 }}>🚫 Senza sito web</span>
                               )}
-                              {(l.city || l.category) && (
-                                <span>{[l.category, l.city].filter(Boolean).join(' · ')}</span>
+                              {l.category && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const key = l.category.trim().toLowerCase();
+                                    setFilterCategory(prev => (prev === key ? 'ALL' : key));
+                                  }}
+                                  title="Categoria Google My Business (clicca per filtrare)"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    padding: '1px 6px',
+                                    borderRadius: '10px',
+                                    background: 'rgba(139, 92, 246, 0.16)',
+                                    color: '#c4b5fd',
+                                    border: '1px solid rgba(139, 92, 246, 0.38)',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  📂 {l.category}
+                                </button>
                               )}
+                              {l.city && <span>📍 {l.city}</span>}
                             </div>
                           </td>
                           <td style={{ padding: '0.6rem 0.5rem' }}>

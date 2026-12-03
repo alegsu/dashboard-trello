@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import { discoverBusinesses } from '@/utils/lwaPlaces';
+import { findGmbCategory } from '@/utils/gmbCategories';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -10,6 +11,8 @@ export async function POST(request) {
     const body = await request.json();
     const {
       category,
+      googleType = null,
+      strictCategory = false,
       region = '',
       caps = '',
       city = '',
@@ -22,8 +25,11 @@ export async function POST(request) {
     } = body;
 
     if (!category || !String(category).trim()) {
-      return NextResponse.json({ error: 'Inserisci una tipologia di attività (es. hotel, ristoranti, idraulici)' }, { status: 400 });
+      return NextResponse.json({ error: 'Seleziona o inserisci una categoria Google My Business (es. Hotel, Ristorante, Idraulico)' }, { status: 400 });
     }
+
+    const matchedGmb = findGmbCategory(category);
+    const resolvedGoogleType = googleType || matchedGmb?.googleType || null;
 
     const setting = await prisma.systemSetting.findUnique({ where: { key: 'GOOGLE_PLACES_API_KEY' } });
     const apiKey = setting?.value || process.env.GOOGLE_PLACES_API_KEY || '';
@@ -37,6 +43,8 @@ export async function POST(request) {
     const places = await discoverBusinesses({
       apiKey,
       categoryQuery: String(category).trim(),
+      googleType: resolvedGoogleType,
+      strictCategory: Boolean(strictCategory && resolvedGoogleType),
       region: String(region || '').trim(),
       capsText: String(caps || '').trim(),
       city: String(city || '').trim(),

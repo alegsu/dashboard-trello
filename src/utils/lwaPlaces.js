@@ -57,6 +57,7 @@ const FIELD_MASK = [
   'places.websiteUri',
   'places.googleMapsUri',
   'places.businessStatus',
+  'places.primaryType',
   'places.primaryTypeDisplayName',
   'places.rating',
   'places.userRatingCount',
@@ -87,10 +88,19 @@ function extractAddressParts(components = []) {
   return { cap, city, province, region };
 }
 
-async function searchPlacesForTarget({ apiKey, categoryQuery, target, maxPerTarget = 20 }) {
+async function searchPlacesForTarget({
+  apiKey,
+  categoryQuery,
+  displayCategoryLabel,
+  googleType = null,
+  strictCategory = false,
+  target,
+  maxPerTarget = 20
+}) {
   const textQuery = `${categoryQuery} ${target.querySuffix || ''} Italia`.trim();
   const collected = [];
   let pageToken = null;
+  let useGoogleType = Boolean(googleType);
 
   while (collected.length < maxPerTarget) {
     const payload = {
@@ -99,9 +109,15 @@ async function searchPlacesForTarget({ apiKey, categoryQuery, target, maxPerTarg
       regionCode: 'IT',
       pageSize: Math.min(20, maxPerTarget - collected.length)
     };
+    if (useGoogleType && googleType) {
+      payload.includedType = googleType;
+      if (strictCategory) {
+        payload.strictTypeFiltering = true;
+      }
+    }
     if (pageToken) payload.pageToken = pageToken;
 
-    const resp = await fetch(PLACES_TEXT_SEARCH_URL, {
+    let resp = await fetch(PLACES_TEXT_SEARCH_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -110,6 +126,22 @@ async function searchPlacesForTarget({ apiKey, categoryQuery, target, maxPerTarg
       },
       body: JSON.stringify(payload)
     });
+
+    // Fallback automatico: se Google Places rifiuta includedType (400), riprova pulito via textQuery GMB!
+    if (!resp.ok && resp.status === 400 && useGoogleType) {
+      useGoogleType = false;
+      delete payload.includedType;
+      delete payload.strictTypeFiltering;
+      resp = await fetch(PLACES_TEXT_SEARCH_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': FIELD_MASK
+        },
+        body: JSON.stringify(payload)
+      });
+    }
 
     if (!resp.ok) {
       let msg = await resp.text();
@@ -133,7 +165,9 @@ async function searchPlacesForTarget({ apiKey, categoryQuery, target, maxPerTarg
       collected.push({
         placeId: p.id || '',
         name: p.displayName?.text || String(p.displayName || 'Senza nome'),
-        category: p.primaryTypeDisplayName?.text || categoryQuery,
+        // Categoria ufficiale Google Business Profile restituita da Google (con fallback alla categoria GMB cercata)
+        category: p.primaryTypeDisplayName?.text || displayCategoryLabel || categoryQuery,
+        primaryType: p.primaryType || '',
         address: p.formattedAddress || '',
         cap: parts.cap || target.cap || '',
         city: parts.city || target.city || '',
@@ -157,6 +191,8 @@ async function searchPlacesForTarget({ apiKey, categoryQuery, target, maxPerTarg
 export async function discoverBusinesses({
   apiKey,
   categoryQuery,
+  googleType = null,
+  strictCategory = false,
   region = '',
   capsText = '',
   city = '',
@@ -208,6 +244,9 @@ export async function discoverBusinesses({
     const batch = await searchPlacesForTarget({
       apiKey,
       categoryQuery: effectiveQuery,
+      displayCategoryLabel: String(categoryQuery || '').trim(),
+      googleType,
+      strictCategory,
       target,
       maxPerTarget: perTarget
     });
