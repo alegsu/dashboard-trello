@@ -56,15 +56,18 @@ export default function SitohEmailModal({
   const [customClosing, setCustomClosing] = useState(
     'Non ti chiediamo di immaginarlo: se vuoi, ti prepariamo una demo gratuita del vostro nuovo sito con i vostri testi, orari e contatti. La guardi con calma, senza alcun impegno, e decidi solo se ti piace.'
   );
-  const [ctaText, setCtaText] = useState('Guarda come funziona Sitoh! →');
+  const [yesCtaText, setYesCtaText] = useState('✅ SÌ, MI INTERESSA! Fammi vedere la demo →');
+  const [noCtaText, setNoCtaText] = useState('No, non mi interessa');
   const [ctaUrl, setCtaUrl] = useState('https://www.sitoh.it');
   const [showPricing, setShowPricing] = useState(true);
+  const [previewPaneMode, setPreviewPaneMode] = useState('preview'); // 'preview' | 'html'
+  const [customHtmlOverride, setCustomHtmlOverride] = useState('');
   const [sending, setSending] = useState(false);
   const [sendSummary, setSendSummary] = useState(null);
 
   // Outreach history & IMAP reply monitor state
   const [history, setHistory] = useState([]);
-  const [historyStats, setHistoryStats] = useState({ total: 0, sent: 0, replied: 0, errors: 0 });
+  const [historyStats, setHistoryStats] = useState({ total: 0, sent: 0, replied: 0, declined: 0, errors: 0 });
   const [checkingReplies, setCheckingReplies] = useState(false);
   const [replyCheckMsg, setReplyCheckMsg] = useState('');
 
@@ -166,20 +169,26 @@ export default function SitohEmailModal({
     return buildDefaultSitohSubject(activePreviewRecipient.lead || activePreviewRecipient);
   }, [customSubjectOverride, activePreviewRecipient]);
 
-  const previewHtml = useMemo(() => {
+  const generatedPreviewHtml = useMemo(() => {
+    const replyEmail = cfgForm.replyTo || cfgForm.fromEmail || cfgForm.smtpUser || 'ciao@sitoh.it';
     return buildSitohHtmlEmail({
       businessName: activePreviewRecipient.businessName,
       website: activePreviewRecipient.website,
       issues: activePreviewRecipient.issues || [],
       customIntro: customIntroOverride.trim() || buildDefaultSitohIntro(activePreviewRecipient.lead || activePreviewRecipient),
       customClosing,
-      ctaText,
+      yesCtaText,
+      noCtaText,
       ctaUrl,
+      replyEmail,
+      noUrl: '{{NO_URL}}',
       senderName: cfgForm.fromName || 'Il team di Sitoh!',
       senderPhone: cfgForm.senderPhone || '',
       showPricing
     });
-  }, [activePreviewRecipient, customIntroOverride, customClosing, ctaText, ctaUrl, cfgForm.fromName, cfgForm.senderPhone, showPricing]);
+  }, [activePreviewRecipient, customIntroOverride, customClosing, yesCtaText, noCtaText, ctaUrl, cfgForm.replyTo, cfgForm.fromEmail, cfgForm.smtpUser, cfgForm.fromName, cfgForm.senderPhone, showPricing]);
+
+  const previewHtml = customHtmlOverride.trim() ? customHtmlOverride : generatedPreviewHtml;
 
   const readyRecipients = useMemo(
     () => recipients.filter((r) => r.included && r.toEmail && r.toEmail.includes('@')),
@@ -246,18 +255,6 @@ export default function SitohEmailModal({
       const payloadItems = readyRecipients.map((r) => {
         const subject = customSubjectOverride.trim() || buildDefaultSitohSubject(r.lead || r);
         const intro = customIntroOverride.trim() || buildDefaultSitohIntro(r.lead || r);
-        const templateArgs = {
-          businessName: r.businessName,
-          website: r.website,
-          issues: r.issues || [],
-          customIntro: intro,
-          customClosing,
-          ctaText,
-          ctaUrl,
-          senderName: cfgForm.fromName || 'Il team di Sitoh!',
-          senderPhone: cfgForm.senderPhone || '',
-          showPricing
-        };
         return {
           lwaLeadId: r.lwaLeadId,
           businessName: r.businessName,
@@ -265,8 +262,13 @@ export default function SitohEmailModal({
           toEmail: r.toEmail.trim(),
           subject,
           issues: r.issues || [],
-          htmlBody: buildSitohHtmlEmail(templateArgs),
-          textBody: buildSitohPlainText(templateArgs)
+          customIntro: intro,
+          customClosing,
+          yesCtaText,
+          noCtaText,
+          ctaUrl,
+          showPricing,
+          customHtml: customHtmlOverride.trim() ? customHtmlOverride : null
         };
       });
 
@@ -315,6 +317,7 @@ export default function SitohEmailModal({
           total: updated.length,
           sent: updated.filter(e => e.status === 'SENT').length,
           replied: updated.filter(e => e.status === 'REPLIED').length,
+          declined: updated.filter(e => e.status === 'DECLINED').length,
           errors: updated.filter(e => e.status === 'ERROR').length
         });
         onOutreachUpdated?.(updated);
@@ -556,18 +559,23 @@ export default function SitohEmailModal({
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                      Testo Pulsante CTA
-                      <input type="text" value={ctaText} onChange={(e) => setCtaText(e.target.value)} style={inputStyle} />
+                      Pulsante Verde (SÌ — mailto precompilato)
+                      <input type="text" value={yesCtaText} onChange={(e) => setYesCtaText(e.target.value)} style={inputStyle} />
                     </label>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                      Link Pulsante
-                      <input type="text" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} style={inputStyle} />
+                      Pulsante Secondario (NO → Landing &amp; Pipeline NO)
+                      <input type="text" value={noCtaText} onChange={(e) => setNoCtaText(e.target.value)} style={inputStyle} />
                     </label>
                   </div>
 
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                    Link sito Sitoh!
+                    <input type="text" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} style={inputStyle} />
+                  </label>
+
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
                     <input type="checkbox" checked={showPricing} onChange={(e) => setShowPricing(e.target.checked)} />
-                    💶 Includi box prezzo trasparente Sitoh! (100 €/mese × 12 mesi, poi resta tuo)
+                    💶 Includi box prezzo trasparente Sitoh! (99 €/mese × 12 mesi, poi resta tuo)
                   </label>
                 </div>
 
@@ -607,24 +615,84 @@ export default function SitohEmailModal({
                 </div>
               </div>
 
-              {/* RIGHT: Live HTML Preview in isolated iframe */}
+              {/* RIGHT: Live HTML Preview OR Direct Raw HTML Code Editor */}
               <div style={{ display: 'flex', flexDirection: 'column', background: '#eae6de', minHeight: 0 }}>
-                <div style={{ padding: '0.65rem 1rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ padding: '0.6rem 1rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <Eye size={13} /> Anteprima HTML Live — {activePreviewRecipient.businessName}
+                      <Eye size={13} /> {previewPaneMode === 'preview' ? 'Anteprima HTML Live' : 'Editor Codice HTML'} — {activePreviewRecipient.businessName}
                     </strong>
-                    <span style={{ fontSize: '0.7rem', color: '#38bdf8' }}>A: {activePreviewRecipient.toEmail || '(nessuna email)'}</span>
+                    <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                      {customHtmlOverride.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomHtmlOverride('')}
+                          title="Torna al template automatico Sitoh!"
+                          style={{ padding: '2px 7px', borderRadius: '5px', border: '1px solid rgba(245,158,11,0.5)', background: 'rgba(245,158,11,0.14)', color: '#fbbf24', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          ↺ Ripristina template
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPreviewPaneMode('preview')}
+                        style={{ padding: '3px 8px', borderRadius: '5px', border: '1px solid var(--border-color)', background: previewPaneMode === 'preview' ? 'var(--accent-primary)' : 'var(--bg-primary)', color: previewPaneMode === 'preview' ? '#0f172a' : 'var(--text-secondary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        👁️ Anteprima
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!customHtmlOverride.trim()) {
+                            setCustomHtmlOverride(generatedPreviewHtml);
+                          }
+                          setPreviewPaneMode('html');
+                        }}
+                        style={{ padding: '3px 8px', borderRadius: '5px', border: '1px solid var(--border-color)', background: previewPaneMode === 'html' ? '#6366f1' : 'var(--bg-primary)', color: previewPaneMode === 'html' ? '#fff' : 'var(--text-secondary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {'</>'} Modifica HTML
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    <strong>Oggetto:</strong> {previewSubject}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', overflow: 'hidden' }}>
+                    <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <strong>Oggetto:</strong> {previewSubject}
+                    </div>
+                    <span style={{ fontSize: '0.7rem', color: '#38bdf8', whiteSpace: 'nowrap' }}>A: {activePreviewRecipient.toEmail || '(nessuna email)'}</span>
                   </div>
                 </div>
-                <iframe
-                  title="Anteprima Email HTML Sitoh!"
-                  srcDoc={previewHtml}
-                  style={{ flex: 1, width: '100%', border: 'none', background: '#faf8f4' }}
-                />
+
+                {previewPaneMode === 'html' ? (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#0f172a', minHeight: 0 }}>
+                    <div style={{ padding: '0.4rem 0.85rem', background: 'rgba(99,102,241,0.15)', borderBottom: '1px solid rgba(99,102,241,0.3)', fontSize: '0.7rem', color: '#c7d2fe' }}>
+                      💡 Puoi modificare liberamente qualsiasi testo o tag HTML. Mantieni <code>{'{{NO_URL}}'}</code> sul pulsante «No» per mantenere il tracking automatico verso la landing &amp; pipeline NO!
+                    </div>
+                    <textarea
+                      value={customHtmlOverride || generatedPreviewHtml}
+                      onChange={(e) => setCustomHtmlOverride(e.target.value)}
+                      spellCheck={false}
+                      style={{
+                        flex: 1,
+                        width: '100%',
+                        padding: '0.85rem',
+                        border: 'none',
+                        outline: 'none',
+                        resize: 'none',
+                        background: '#0b1120',
+                        color: '#e2e8f0',
+                        fontFamily: "'JetBrains Mono', Consolas, monospace",
+                        fontSize: '0.76rem',
+                        lineHeight: 1.5
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <iframe
+                    title="Anteprima Email HTML Sitoh!"
+                    srcDoc={previewHtml}
+                    style={{ flex: 1, width: '100%', border: 'none', background: '#faf8f4' }}
+                  />
+                )}
               </div>
             </div>
           ) : tab === 'history' ? (
@@ -637,6 +705,9 @@ export default function SitohEmailModal({
                   </span>
                   <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(16,185,129,0.14)', border: '1px solid rgba(16,185,129,0.4)', color: '#34d399', fontSize: '0.8rem' }}>
                     💬 Risposte ricevute: <strong>{historyStats.replied}</strong>
+                  </span>
+                  <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.8rem' }}>
+                    🚫 Click NO (Pipeline NO): <strong>{historyStats.declined || 0}</strong>
                   </span>
                   {historyStats.errors > 0 && (
                     <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.4)', color: '#f87171', fontSize: '0.8rem' }}>
@@ -682,6 +753,7 @@ export default function SitohEmailModal({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                   {history.map((em) => {
                     const isReplied = em.status === 'REPLIED';
+                    const isDeclined = em.status === 'DECLINED';
                     const isError = em.status === 'ERROR';
                     return (
                       <div
@@ -690,8 +762,8 @@ export default function SitohEmailModal({
                           padding: '0.85rem 1rem',
                           borderRadius: '10px',
                           background: 'var(--bg-secondary)',
-                          border: isReplied ? '1px solid rgba(16,185,129,0.55)' : isError ? '1px solid rgba(239,68,68,0.45)' : '1px solid var(--border-color)',
-                          borderLeft: `4px solid ${isReplied ? '#10b981' : isError ? '#ef4444' : '#38bdf8'}`,
+                          border: isReplied ? '1px solid rgba(16,185,129,0.55)' : (isDeclined || isError) ? '1px solid rgba(239,68,68,0.45)' : '1px solid var(--border-color)',
+                          borderLeft: `4px solid ${isReplied ? '#10b981' : (isDeclined || isError) ? '#ef4444' : '#38bdf8'}`,
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '0.35rem'
@@ -715,11 +787,11 @@ export default function SitohEmailModal({
                                 fontWeight: 800,
                                 padding: '2px 8px',
                                 borderRadius: '999px',
-                                background: isReplied ? 'rgba(16,185,129,0.18)' : isError ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.16)',
-                                color: isReplied ? '#34d399' : isError ? '#f87171' : '#7dd3fc'
+                                background: isReplied ? 'rgba(16,185,129,0.18)' : (isDeclined || isError) ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.16)',
+                                color: isReplied ? '#34d399' : (isDeclined || isError) ? '#f87171' : '#7dd3fc'
                               }}
                             >
-                              {isReplied ? '💬 Risposta ricevuta!' : isError ? '⚠️ Errore invio' : '✉️ Inviata'}
+                              {isReplied ? '💬 Risposta ricevuta!' : isDeclined ? '🚫 Click NO → Pipeline NO' : isError ? '⚠️ Errore invio' : '✉️ Inviata'}
                             </span>
                           </div>
                         </div>
@@ -727,6 +799,12 @@ export default function SitohEmailModal({
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                           <strong>Oggetto:</strong> {em.subject}
                         </div>
+
+                        {isDeclined && (
+                          <div style={{ fontSize: '0.76rem', color: '#fca5a5', background: 'rgba(239,68,68,0.1)', padding: '0.45rem 0.65rem', borderRadius: '6px' }}>
+                            🚫 Ha cliccato &ldquo;No, non mi interessa&rdquo; il {em.declinedAt ? new Date(em.declinedAt).toLocaleString('it-IT') : ''} — ha visto la landing Sitoh! 99€/mese ed è stato spostato automaticamente nella colonna Pipeline <strong>🚫 No</strong>.
+                          </div>
+                        )}
 
                         {isError && em.errorMessage && (
                           <div style={{ fontSize: '0.76rem', color: '#fca5a5', background: 'rgba(239,68,68,0.1)', padding: '0.4rem 0.6rem', borderRadius: '6px' }}>

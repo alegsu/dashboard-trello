@@ -132,6 +132,14 @@ export const DEFAULT_CRM_STAGES = [
     order: 8,
     followUpDays: 0,
     autoActionHint: 'Lead archiviato o da risentire nei prossimi mesi'
+  },
+  {
+    slug: 'NO',
+    label: '🚫 No',
+    color: '#dc2626',
+    order: 9,
+    followUpDays: 0,
+    autoActionHint: 'Ha cliccato "No, non mi interessa" dalla mail Sitoh!'
   }
 ];
 

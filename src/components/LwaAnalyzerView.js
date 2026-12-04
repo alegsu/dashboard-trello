@@ -1540,11 +1540,11 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                           borderRadius: '999px',
                                           border: 'none',
                                           cursor: 'pointer',
-                                          background: sentInfo.status === 'REPLIED' ? 'rgba(16,185,129,0.22)' : 'rgba(56,189,248,0.18)',
-                                          color: sentInfo.status === 'REPLIED' ? '#34d399' : '#7dd3fc'
+                                          background: sentInfo.status === 'REPLIED' ? 'rgba(16,185,129,0.22)' : sentInfo.status === 'DECLINED' ? 'rgba(239,68,68,0.2)' : 'rgba(56,189,248,0.18)',
+                                          color: sentInfo.status === 'REPLIED' ? '#34d399' : sentInfo.status === 'DECLINED' ? '#f87171' : '#7dd3fc'
                                         }}
                                       >
-                                        {sentInfo.status === 'REPLIED' ? '💬 Risposta!' : '✓ Mail inviata'}
+                                        {sentInfo.status === 'REPLIED' ? '💬 Risposta!' : sentInfo.status === 'DECLINED' ? '🚫 Click NO' : '✓ Mail inviata'}
                                       </button>
                                     )}
                                   </>

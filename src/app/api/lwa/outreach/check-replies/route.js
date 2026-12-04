@@ -1,32 +1,84 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import { ImapFlow } from 'imapflow';
+import { simpleParser } from 'mailparser';
 import { getWorkspaceMailConfig } from '../../mail-config/route';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-function extractPlainSnippet(rawSource) {
-  if (!rawSource) return '';
-  const text = rawSource.toString('utf8');
-  // Separa header dal corpo
-  const sepIdx = text.indexOf('\r\n\r\n') !== -1 ? text.indexOf('\r\n\r\n') + 4 : text.indexOf('\n\n') + 2;
-  let body = sepIdx > 3 ? text.slice(sepIdx) : text;
-
-  // Rimuovi blocchi base64/allegati e tag HTML se presenti
-  body = body
-    .replace(/--[A-Za-z0-9_=-]{6,}[\s\S]*?Content-Transfer-Encoding:\s*base64[\s\S]*?(?=--|$)/gi, ' ')
-    .replace(/Content-[A-Za-z-]+:[^\r\n]+/gi, ' ')
+function stripHtmlTags(html) {
+  return String(html || '')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, ' ')
+    .replace(/<div[^>]*class=["'][^"']*gmail_quote[^"']*["'][\s\S]*$/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<\/div>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/=\r?\n/g, '')
-    .replace(/=([0-9A-F]{2})/gi, (_, hex) => {
-      try { return String.fromCharCode(parseInt(hex, 16)); } catch { return ''; }
-    })
-    .replace(/\s+/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+}
+
+function cleanReplyText(rawText) {
+  let text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  // Taglia via la parte citata del messaggio precedente (Gmail, Outlook, Apple Mail, Thunderbird, IT/EN)
+  const quoteCutPatterns = [
+    /\n\s*Il\s+(?:giorno\s+)?[^\n]{6,80}\s+ha\s+scritto\s*:[\s\S]*$/i,
+    /\n\s*On\s+[^\n]{6,90}\s+wrote\s*:[\s\S]*$/i,
+    /\n\s*-----+\s*(?:Messaggio originale|Original Message|Forwarded message)\s*-----+[\s\S]*$/i,
+    /\n\s*Da\s*:\s*[^\n]+\n\s*(?:Inviato|Data|Oggetto|A)\s*:[\s\S]*$/i,
+    /\n\s*From\s*:\s*[^\n]+\n\s*(?:Sent|Date|Subject|To)\s*:[\s\S]*$/i,
+    /\n\s*_{6,}\s*\n[\s\S]*$/
+  ];
+
+  for (const re of quoteCutPatterns) {
+    text = text.replace(re, '');
+  }
+
+  // Rimuovi eventuali righe citate che iniziano con ">" e firme lunghe "-- "
+  const lines = text.split('\n');
+  const cleanLines = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('>')) continue;
+    if (trimmed === '--' && cleanLines.length > 0) break;
+    cleanLines.push(line.trimEnd());
+  }
+
+  const joined = cleanLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return body.slice(0, 420);
+  return joined.slice(0, 1200);
+}
+
+async function parseCleanReply(rawSource) {
+  if (!rawSource) return '';
+  try {
+    const parsed = await simpleParser(rawSource);
+    const baseText = parsed.text && parsed.text.trim()
+      ? parsed.text
+      : stripHtmlTags(parsed.html || '');
+    const cleaned = cleanReplyText(baseText);
+    if (cleaned) return cleaned;
+    return String(baseText || '').trim().slice(0, 600);
+  } catch (err) {
+    console.error('[IMAP simpleParser fallback]', err?.message);
+    return String(rawSource.toString('utf8') || '').slice(0, 400);
+  }
+}
+
+function looksCorruptedSnippet(snippet) {
+  if (!snippet) return true;
+  return /--[0-9a-f]{14,}|â€|Ã«|Ã¨|Ã |ðŸ|ha scritto:\s*>/i.test(snippet);
 }
 
 // POST /api/lwa/outreach/check-replies - Controlla la casella IMAP in entrata per risposte alle email inviate
@@ -45,7 +97,7 @@ export async function POST(request) {
     }
 
     const tracked = await prisma.lwaOutreachEmail.findMany({
-      where: { workspace, status: { in: ['SENT', 'REPLIED'] } },
+      where: { workspace, status: { in: ['SENT', 'REPLIED', 'DECLINED'] } },
       orderBy: { sentAt: 'desc' },
       take: 250
     });
@@ -88,14 +140,13 @@ export async function POST(request) {
     try {
       const totalExists = client.mailbox?.exists || 0;
       if (totalExists > 0) {
-        // Analizza gli ultimi 150 messaggi nella casella in entrata
         const startSeq = Math.max(1, totalExists - 149);
         const range = `${startSeq}:*`;
 
         for await (const msg of client.fetch(range, {
           envelope: true,
           headers: ['in-reply-to', 'references'],
-          source: { start: 0, maxLength: 14000 }
+          source: { start: 0, maxLength: 65000 }
         })) {
           checkedMessages++;
           const env = msg.envelope || {};
@@ -125,13 +176,13 @@ export async function POST(request) {
           }
 
           if (matchedOutreach) {
-            const alreadyNewer =
-              matchedOutreach.status === 'REPLIED' &&
-              matchedOutreach.repliedAt &&
-              new Date(matchedOutreach.repliedAt).getTime() >= msgDate.getTime();
+            const needsReclean = looksCorruptedSnippet(matchedOutreach.replySnippet);
+            const isNewer =
+              !matchedOutreach.repliedAt ||
+              msgDate.getTime() > new Date(matchedOutreach.repliedAt).getTime();
 
-            if (!alreadyNewer) {
-              const snippet = extractPlainSnippet(msg.source);
+            if (matchedOutreach.status !== 'REPLIED' || isNewer || needsReclean) {
+              const cleanSnippet = await parseCleanReply(msg.source);
               const updated = await prisma.lwaOutreachEmail.update({
                 where: { id: matchedOutreach.id },
                 data: {
@@ -139,12 +190,13 @@ export async function POST(request) {
                   repliedAt: msgDate,
                   replyFrom: env.from?.[0]?.address || fromAddr,
                   replySubject: String(env.subject || '').slice(0, 220),
-                  replySnippet: snippet || '(Risposta ricevuta nella casella IMAP)'
+                  replySnippet: cleanSnippet || '(Risposta ricevuta nella casella IMAP)'
                 }
               });
               if (matchedOutreach.status !== 'REPLIED') newlyReplied++;
               matchedOutreach.status = 'REPLIED';
               matchedOutreach.repliedAt = updated.repliedAt;
+              matchedOutreach.replySnippet = updated.replySnippet;
             }
           }
         }

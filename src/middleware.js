@@ -8,13 +8,15 @@ export async function middleware(request) {
   if (
     path === '/login' ||
     path.startsWith('/feed/') ||
+    path.startsWith('/sitoh-response/') ||
     path.startsWith('/api/auth') ||
     path.startsWith('/api/inbound-email') ||
     path.startsWith('/api/cron') ||
     path.startsWith('/api/webhooks') ||
     path.startsWith('/api/boats/download') ||
     path.startsWith('/api/ig-feed/public') ||
-    path.startsWith('/api/ig-feed/media')
+    path.startsWith('/api/ig-feed/media') ||
+    path.startsWith('/api/lwa/outreach/response')
   ) {
     return NextResponse.next();
   }

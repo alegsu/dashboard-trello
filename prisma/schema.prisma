@@ -548,25 +548,28 @@ model InstagramFeedPost {
 }
 
 model LwaOutreachEmail {
-  id           String    @id @default(cuid())
-  workspace    String    @default("Sitoh!")
-  lwaLeadId    String?
-  businessName String
-  website      String    @default("")
-  toEmail      String
-  subject      String
-  htmlBody     String    @db.Text
-  messageId    String?
-  status       String    @default("SENT") // SENT, REPLIED, ERROR
-  errorMessage String?   @db.Text
-  sentById     String?
-  sentAt       DateTime  @default(now())
-  repliedAt    DateTime?
-  replyFrom    String?
-  replySubject String?
-  replySnippet String?   @db.Text
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  trackingToken  String?   @unique
+  workspace      String    @default("Sitoh!")
+  lwaLeadId      String?
+  businessName   String
+  website        String    @default("")
+  toEmail        String
+  subject        String
+  htmlBody       String    @db.Text
+  messageId      String?
+  status         String    @default("SENT") // SENT, REPLIED, DECLINED, ERROR
+  errorMessage   String?   @db.Text
+  sentById       String?
+  sentAt         DateTime  @default(now())
+  repliedAt      DateTime?
+  declinedAt     DateTime?
+  pipelineLeadId String?
+  replyFrom      String?
+  replySubject   String?
+  replySnippet   String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([workspace, sentAt])
   @@index([lwaLeadId])

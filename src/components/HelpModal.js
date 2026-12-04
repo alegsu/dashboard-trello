@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.66.0 — Email Sitoh! SÌ/NO + Landing &quot;99 €/mese&quot; + Pipeline NO &amp; Editor HTML + Risposte IMAP Pulite</h4>
+                <ul style={noteUlStyle}>
+                  <li>🧹 <strong>Risposte Email IMAP Leggibili &amp; Pulite (<code>mailparser</code>):</strong> Decodifica completa MIME/UTF-8/emoji e rimozione automatica dei boundary tecnici e del testo citato (&quot;Il giorno… ha scritto:&quot;), così leggi subito solo la risposta reale del cliente!</li>
+                  <li>💻 <strong>Editor Codice HTML Diretto:</strong> Nel compositore email Sitoh! puoi ora passare con un click tra <em>👁️ Anteprima Live</em> e <em>&lt;/&gt; Modifica HTML</em> per personalizzare liberamente qualsiasi parte del codice HTML prima dell&apos;invio.</li>
+                  <li>✅ <strong>Due Pulsanti Evidenti SÌ / NO nella Mail Sitoh!:</strong> Grande pulsante verde <strong>✅ SÌ, MI INTERESSA!</strong> che apre al cliente la mail già precompilata con un bel «SÌ!» pronto da inviare, affiancato dal pulsante secondario <strong>❌ No, non mi interessa</strong>.</li>
+                  <li>😔 <strong>Landing Pubblica Sitoh! &quot;Stai perdendo il sito a 99 €/mese&quot; + Pipeline &quot;🚫 No&quot;:</strong> Chi clicca <em>No, non mi interessa</em> atterra su una landing dedicata in perfetto stile Sitoh! che mostra cosa sta perdendo a 99 €/mese (con box di ripensamento immediato) e viene inserito automaticamente nella colonna <strong>🚫 No</strong> della Pipeline CRM! Se ci ripensa dalla landing, passa subito in <strong>🎯 Opportunità</strong>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛠️ v2.65.1 — Hotfix Campi Configurazione Server Mail SMTP/IMAP</h4>
                 <ul style={noteUlStyle}>
                   <li>🐛 <strong>Fix Campi SMTP/IMAP che si svuotavano al volo:</strong> Risolto un loop di ricaricamento in <em>SitohEmailModal</em> causato dal callback di aggiornamento storico che sovrascriveva i campi del form server posta mentre venivano compilati o incollati.</li>

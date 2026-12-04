@@ -1,0 +1,250 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/utils/prisma';
+import { DEFAULT_CRM_STAGES } from '@/utils/permissions';
+import { getWorkspaceMailConfig } from '../../../mail-config/route';
+
+export const dynamic = 'force-dynamic';
+
+async function ensureStageForWorkspace(workspace, stageDef) {
+  const existing = await prisma.crmStage.findMany({
+    where: { workspace },
+    orderBy: { order: 'asc' }
+  });
+
+  if (existing.length === 0) {
+    await prisma.crmStage.createMany({
+      data: DEFAULT_CRM_STAGES.map((s) => ({
+        workspace,
+        slug: s.slug,
+        label: s.label,
+        color: s.color,
+        order: s.order,
+        followUpDays: s.followUpDays,
+        autoActionHint: s.autoActionHint
+      })),
+      skipDuplicates: true
+    });
+  }
+
+  const found = await prisma.crmStage.findFirst({
+    where: { workspace, slug: stageDef.slug }
+  });
+
+  if (!found) {
+    const maxOrder = existing.reduce((m, s) => Math.max(m, s.order), 0);
+    await prisma.crmStage.create({
+      data: {
+        workspace,
+        slug: stageDef.slug,
+        label: stageDef.label,
+        color: stageDef.color,
+        order: maxOrder + 1,
+        followUpDays: stageDef.followUpDays ?? 0,
+        autoActionHint: stageDef.autoActionHint || null
+      }
+    });
+  }
+}
+
+async function moveOutreachToPipelineStage(outreach, { targetSlug, sourceLabel, noteLine, phone = '' }) {
+  const workspace = outreach.workspace || 'Sitoh!';
+  if (targetSlug === 'NO') {
+    await ensureStageForWorkspace(workspace, {
+      slug: 'NO',
+      label: '🚫 No',
+      color: '#dc2626',
+      followUpDays: 0,
+      autoActionHint: 'Ha cliccato "No, non mi interessa" dalla mail Sitoh!'
+    });
+  } else {
+    await ensureStageForWorkspace(workspace, {
+      slug: 'OPPORTUNITA',
+      label: '🎯 Opportunità',
+      color: '#10b981',
+      followUpDays: 2,
+      autoActionHint: 'Ha mostrato interesse dalla mail/landing Sitoh! — ricontatta subito'
+    });
+  }
+
+  let lead = null;
+  if (outreach.pipelineLeadId) {
+    lead = await prisma.lead.findUnique({ where: { id: outreach.pipelineLeadId } });
+  }
+  if (!lead && outreach.toEmail) {
+    lead = await prisma.lead.findFirst({
+      where: {
+        brand: workspace,
+        OR: [
+          { email: outreach.toEmail },
+          { companyName: outreach.businessName }
+        ]
+      }
+    });
+  }
+
+  const timestamp = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' });
+  const appendedNote = `[${timestamp}] ${noteLine}`;
+
+  if (lead) {
+    lead = await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        status: targetSlug,
+        stageEnteredAt: new Date(),
+        ...(phone && !lead.phone ? { phone } : {}),
+        notes: lead.notes ? `${lead.notes}\n\n${appendedNote}` : appendedNote
+      }
+    });
+  } else {
+    const initialNotes = [
+      outreach.website ? `Sito web: ${outreach.website}` : '',
+      `Email contattata: ${outreach.toEmail}`,
+      `Oggetto mail: ${outreach.subject}`,
+      '',
+      appendedNote
+    ].filter(Boolean).join('\n');
+
+    lead = await prisma.lead.create({
+      data: {
+        companyName: outreach.businessName,
+        email: outreach.toEmail,
+        phone: phone || null,
+        brand: workspace,
+        status: targetSlug,
+        stageEnteredAt: new Date(),
+        source: sourceLabel,
+        notes: initialNotes,
+        assignedToId: outreach.sentById || null
+      }
+    });
+  }
+
+  return lead;
+}
+
+// GET /api/lwa/outreach/response/[token] - Dati pubblici per la landing Sitoh!
+export async function GET(request, { params }) {
+  try {
+    const { token } = await params;
+    const outreach = await prisma.lwaOutreachEmail.findUnique({
+      where: { trackingToken: token }
+    });
+
+    if (!outreach) {
+      return NextResponse.json({ error: 'Link non trovato o scaduto' }, { status: 404 });
+    }
+
+    const cfg = await getWorkspaceMailConfig(outreach.workspace);
+    const replyEmail = cfg.replyTo || cfg.fromEmail || cfg.smtpUser || 'ciao@sitoh.it';
+
+    return NextResponse.json({
+      businessName: outreach.businessName,
+      website: outreach.website,
+      status: outreach.status,
+      workspace: outreach.workspace,
+      replyEmail,
+      senderPhone: cfg.senderPhone || ''
+    });
+  } catch (error) {
+    console.error('[Outreach Response GET]', error);
+    return NextResponse.json({ error: 'Errore caricamento pagina' }, { status: 500 });
+  }
+}
+
+// POST /api/lwa/outreach/response/[token] - Registra "no" (entra in pipeline NO) o "reconsider" (entra in pipeline Opportunità!)
+export async function POST(request, { params }) {
+  try {
+    const { token } = await params;
+    const body = await request.json().catch(() => ({}));
+    const action = body.action === 'reconsider' ? 'reconsider' : 'no';
+    const phone = String(body.phone || '').trim();
+    const note = String(body.note || '').trim();
+
+    const outreach = await prisma.lwaOutreachEmail.findUnique({
+      where: { trackingToken: token }
+    });
+
+    if (!outreach) {
+      return NextResponse.json({ error: 'Link non trovato' }, { status: 404 });
+    }
+
+    const cfg = await getWorkspaceMailConfig(outreach.workspace);
+    const replyEmail = cfg.replyTo || cfg.fromEmail || cfg.smtpUser || 'ciao@sitoh.it';
+
+    if (action === 'no') {
+      // Se aveva già ripensato/risposto positivamente, non sovrascrivere con NO se è un semplice refresh
+      if (outreach.status === 'REPLIED' && !body.force) {
+        return NextResponse.json({
+          ok: true,
+          status: outreach.status,
+          businessName: outreach.businessName,
+          website: outreach.website,
+          replyEmail,
+          senderPhone: cfg.senderPhone || ''
+        });
+      }
+
+      const lead = await moveOutreachToPipelineStage(outreach, {
+        targetSlug: 'NO',
+        sourceLabel: 'Email Sitoh! (Click No)',
+        noteLine: '🚫 Ha cliccato "No, non mi interessa" dalla mail di presentazione Sitoh! → inserito automaticamente nella pipeline NO.'
+      });
+
+      await prisma.lwaOutreachEmail.update({
+        where: { id: outreach.id },
+        data: {
+          status: 'DECLINED',
+          declinedAt: outreach.declinedAt || new Date(),
+          pipelineLeadId: lead.id
+        }
+      });
+
+      return NextResponse.json({
+        ok: true,
+        status: 'DECLINED',
+        businessName: outreach.businessName,
+        website: outreach.website,
+        replyEmail,
+        senderPhone: cfg.senderPhone || ''
+      });
+    }
+
+    // ACTION === 'reconsider': il prospect sulla landing del "NO" ci ha ripensato e vuole la demo a 99€/mese!
+    const lead = await moveOutreachToPipelineStage(outreach, {
+      targetSlug: 'OPPORTUNITA',
+      sourceLabel: 'Landing Sitoh! (Ci ha ripensato - SÌ)',
+      phone,
+      noteLine: `🔥 CI HA RIPENSATO dalla landing Sitoh! Vuole vedere la demo gratuita a 99 €/mese.${phone ? ` Telefono: ${phone}.` : ''}${note ? ` Nota: ${note}` : ''}`
+    });
+
+    const snippet = [
+      '🔥 CI HA RIPENSATO dalla landing Sitoh! Vuole vedere la demo gratuita a 99 €/mese!',
+      phone ? `📞 Telefono lasciato: ${phone}` : '',
+      note ? `💬 Nota: ${note}` : ''
+    ].filter(Boolean).join('\n');
+
+    await prisma.lwaOutreachEmail.update({
+      where: { id: outreach.id },
+      data: {
+        status: 'REPLIED',
+        repliedAt: new Date(),
+        replyFrom: outreach.toEmail,
+        replySubject: `🔥 Ci ha ripensato — Demo Sitoh! a 99€/mese (${outreach.businessName})`,
+        replySnippet: snippet,
+        pipelineLeadId: lead.id
+      }
+    });
+
+    return NextResponse.json({
+      ok: true,
+      status: 'REPLIED',
+      businessName: outreach.businessName,
+      website: outreach.website,
+      replyEmail,
+      senderPhone: cfg.senderPhone || ''
+    });
+  } catch (error) {
+    console.error('[Outreach Response POST]', error);
+    return NextResponse.json({ error: 'Errore registrazione risposta' }, { status: 500 });
+  }
+}

@@ -8,7 +8,18 @@ import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemp
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// GET /api/lwa/outreach?workspace=... - Storico email inviate e risposte ricevute
+function resolvePublicBaseUrl(request) {
+  if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL.replace(/\/+$/, '');
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, '');
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`;
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return 'https://dashboard-trello.vercel.app';
+  }
+}
+
+// GET /api/lwa/outreach?workspace=... - Storico email inviate, risposte ricevute e click NO
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -24,6 +35,7 @@ export async function GET(request) {
       total: emails.length,
       sent: emails.filter(e => e.status === 'SENT').length,
       replied: emails.filter(e => e.status === 'REPLIED').length,
+      declined: emails.filter(e => e.status === 'DECLINED').length,
       errors: emails.filter(e => e.status === 'ERROR').length
     };
 
@@ -67,6 +79,7 @@ export async function POST(request) {
       tls: { rejectUnauthorized: false }
     });
 
+    const baseUrl = resolvePublicBaseUrl(request);
     const fromAddress = cfg.fromEmail || cfg.smtpUser;
     const fromHeader = cfg.fromName ? `"${cfg.fromName.replace(/"/g, '')}" <${fromAddress}>` : fromAddress;
     const replyToHeader = cfg.replyTo || fromAddress;
@@ -86,34 +99,46 @@ export async function POST(request) {
       const subject = String(item.subject || `Un'idea pronta per ${businessName} — Sitoh!`).trim();
       const issues = Array.isArray(item.issues) ? item.issues : [];
 
-      const htmlBody =
-        item.htmlBody ||
-        buildSitohHtmlEmail({
-          businessName,
-          website,
-          issues,
-          customIntro: item.customIntro || '',
-          customClosing: item.customClosing || '',
-          ctaText: item.ctaText || 'Guarda come funziona Sitoh! →',
-          ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
-          senderName: cfg.fromName || 'Il team di Sitoh!',
-          senderPhone: cfg.senderPhone || '',
-          showPricing: item.showPricing !== false
-        });
+      const trackingToken = crypto.randomBytes(12).toString('hex');
+      const noUrl = `${baseUrl}/sitoh-response/${trackingToken}?action=no`;
 
-      const textBody =
-        item.textBody ||
-        buildSitohPlainText({
+      let htmlBody;
+      if (item.customHtml && String(item.customHtml).trim()) {
+        htmlBody = String(item.customHtml)
+          .replace(/\{\{NO_URL\}\}/g, noUrl)
+          .replace(/https?:\/\/[^"'\s]*\/sitoh-response\/preview\?action=no/gi, noUrl)
+          .replace(/\{\{BUSINESS_NAME\}\}/g, businessName)
+          .replace(/\{\{WEBSITE\}\}/g, website);
+      } else {
+        htmlBody = buildSitohHtmlEmail({
           businessName,
           website,
           issues,
           customIntro: item.customIntro || '',
           customClosing: item.customClosing || '',
+          yesCtaText: item.yesCtaText || '✅ SÌ, MI INTERESSA! Fammi vedere la demo →',
+          noCtaText: item.noCtaText || 'No, non mi interessa',
           ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
+          replyEmail: replyToHeader,
+          noUrl,
           senderName: cfg.fromName || 'Il team di Sitoh!',
           senderPhone: cfg.senderPhone || '',
           showPricing: item.showPricing !== false
         });
+      }
+
+      const textBody = buildSitohPlainText({
+        businessName,
+        website,
+        issues,
+        customIntro: item.customIntro || '',
+        customClosing: item.customClosing || '',
+        ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
+        noUrl,
+        senderName: cfg.fromName || 'Il team di Sitoh!',
+        senderPhone: cfg.senderPhone || '',
+        showPricing: item.showPricing !== false
+      });
 
       const generatedMessageId = `<sitoh-${Date.now()}-${crypto.randomBytes(5).toString('hex')}@${domainPart}>`;
 
@@ -130,6 +155,7 @@ export async function POST(request) {
 
         const record = await prisma.lwaOutreachEmail.create({
           data: {
+            trackingToken,
             workspace,
             lwaLeadId: item.lwaLeadId || null,
             businessName,
@@ -149,6 +175,7 @@ export async function POST(request) {
       } catch (sendErr) {
         const record = await prisma.lwaOutreachEmail.create({
           data: {
+            trackingToken,
             workspace,
             lwaLeadId: item.lwaLeadId || null,
             businessName,
@@ -167,7 +194,6 @@ export async function POST(request) {
         results.push(record);
       }
 
-      // Piccola pausa tra invii multipli per rispettare i limiti anti-throttling del server SMTP
       if (i < items.length - 1) {
         await new Promise(r => setTimeout(r, 350));
       }
