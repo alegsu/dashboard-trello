@@ -7,6 +7,8 @@ import {
   ExternalLink, Phone, Mail, Server, Sparkles, RefreshCw, MapPin, Copy
 } from 'lucide-react';
 import { GMB_TOTAL_COUNT, POPULAR_GMB_LABELS, findGmbCategory, searchGmbCategories } from '@/utils/gmbCategories';
+import SitohEmailModal from './SitohEmailModal';
+import { getPrimaryEmailFromLead } from '@/utils/sitohEmailTemplate';
 
 const ITALIAN_REGIONS = [
   'Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna',
@@ -128,6 +130,11 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [detailLead, setDetailLead] = useState(null);
   const [toast, setToast] = useState('');
 
+  // Sitoh! Outreach Email & IMAP Monitor
+  const [outreachModal, setOutreachModal] = useState({ open: false, tab: 'compose', leads: [] });
+  const [outreachEmails, setOutreachEmails] = useState([]);
+  const [mailCfgStatus, setMailCfgStatus] = useState({ smtpConfigured: false, imapConfigured: false });
+
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(prev => (prev === msg ? '' : prev)), 2800);
@@ -136,11 +143,18 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const loadHistory = useCallback(async () => {
     try {
       const wsParam = encodeURIComponent(activeWorkspace || 'ShinyUp');
-      const [resSet, resCamp] = await Promise.all([
+      const [resSet, resCamp, resMailCfg, resOutreach] = await Promise.all([
         fetch('/api/lwa/settings', { cache: 'no-store' }),
-        fetch(`/api/lwa/campaigns?workspace=${wsParam}`, { cache: 'no-store' })
+        fetch(`/api/lwa/campaigns?workspace=${wsParam}`, { cache: 'no-store' }),
+        fetch(`/api/lwa/mail-config?workspace=${wsParam}`, { cache: 'no-store' }),
+        fetch(`/api/lwa/outreach?workspace=${wsParam}`, { cache: 'no-store' })
       ]);
       if (resSet.ok) setApiStatus(await resSet.json());
+      if (resMailCfg.ok) setMailCfgStatus(await resMailCfg.json());
+      if (resOutreach.ok) {
+        const od = await resOutreach.json();
+        setOutreachEmails(od.emails || []);
+      }
       if (resCamp.ok) {
         const data = await resCamp.json();
         setCampaigns(data.campaigns || []);
@@ -586,6 +600,38 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     promoted: leads.filter(l => Boolean(l.opportunityId)).length
   }), [leads]);
 
+  const outreachByLeadId = useMemo(() => {
+    const map = new Map();
+    for (const em of outreachEmails) {
+      if (em.lwaLeadId && !map.has(em.lwaLeadId)) {
+        map.set(em.lwaLeadId, em);
+      }
+    }
+    return map;
+  }, [outreachEmails]);
+
+  const repliedOutreachCount = useMemo(
+    () => outreachEmails.filter(e => e.status === 'REPLIED').length,
+    [outreachEmails]
+  );
+
+  // Siti idonei per proposta Sitoh!: hanno una email estratta E sito non buono / migliorabile / non ancora contattati
+  const sitohReadyLeads = useMemo(() => {
+    return filteredLeads.filter((l) => {
+      const em = getPrimaryEmailFromLead(l);
+      if (!em) return false;
+      const badSite =
+        !l.reachable ||
+        (l.opportunityScore || 0) >= 30 ||
+        l.designRating === 'BRUTTO' ||
+        l.designRating === 'DATATO' ||
+        l.normativaGrade === 'rosso' ||
+        l.responsiveGrade === 'rosso';
+      const alreadySent = outreachByLeadId.has(l.id);
+      return badSite && !alreadySent;
+    });
+  }, [filteredLeads, outreachByLeadId]);
+
   const toggleSelect = (id) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
@@ -635,6 +681,59 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               }}
             >
               <MapPin size={14} /> {showDiscoveryPanel ? 'Chiudi Ricerca Massiva' : '🗺️ Ricerca Massiva Google Places'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setOutreachModal({
+                  open: true,
+                  tab: outreachEmails.length > 0 && selectedIds.length === 0 ? 'history' : 'compose',
+                  leads: selectedIds.length > 0 ? leads.filter(l => selectedIds.includes(l.id)) : sitohReadyLeads.slice(0, 15)
+                })
+              }
+              style={{
+                padding: '0.4rem 0.85rem',
+                borderRadius: '999px',
+                border: '1.5px solid #111',
+                background: '#faf8f4',
+                color: '#111111',
+                boxShadow: '3px 3px 0 #b9d9ea',
+                fontWeight: 800,
+                fontSize: '0.78rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
+              title="Invia mail HTML di presentazione Sitoh! e monitora le risposte dei potenziali clienti"
+            >
+              <Mail size={13} /> Email Sitoh!
+              {repliedOutreachCount > 0 && (
+                <span style={{ background: '#10b981', color: '#fff', borderRadius: '999px', padding: '0 6px', fontSize: '0.68rem', fontWeight: 800 }}>
+                  {repliedOutreachCount} risp.
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOutreachModal({ open: true, tab: 'settings', leads: [] })}
+              style={{
+                padding: '0.42rem 0.78rem',
+                borderRadius: '7px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-primary)',
+                color: 'var(--text-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+              title="Configura Server Email in uscita (SMTP) e in entrata (IMAP) per monitorare risposte"
+            >
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: mailCfgStatus.smtpConfigured ? '#10b981' : '#f59e0b' }} />
+              <Mail size={13} /> Server Mail
             </button>
             <button
               type="button"
@@ -1105,6 +1204,33 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', color: '#10b981' }}>
                 🎯 In Opportunità: <strong>{kpis.promoted}</strong>
               </span>
+              {sitohReadyLeads.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ids = sitohReadyLeads.map(l => l.id);
+                    setSelectedIds(ids);
+                    setOutreachModal({ open: true, tab: 'compose', leads: sitohReadyLeads });
+                  }}
+                  title="Seleziona automaticamente i siti non buoni con email trovata e apri il compositore Sitoh!"
+                  style={{
+                    fontSize: '0.75rem',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: '#faf8f4',
+                    border: '1.5px solid #111',
+                    boxShadow: '2px 2px 0 #b9d9ea',
+                    color: '#111111',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  ✉️ Pronti Mail Sitoh! ({sitohReadyLeads.length})
+                </button>
+              )}
               {(() => {
                 const retryableIds = leads
                   .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
@@ -1201,6 +1327,33 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <span style={{ padding: '0.32rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 700 }}>
                 🏢 Spazio: {activeWorkspace}
               </span>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setOutreachModal({
+                    open: true,
+                    tab: 'compose',
+                    leads: leads.filter(l => selectedIds.includes(l.id))
+                  })
+                }
+                style={{
+                  padding: '0.42rem 0.95rem',
+                  borderRadius: '999px',
+                  border: '1.5px solid #111',
+                  background: '#faf8f4',
+                  color: '#111111',
+                  boxShadow: '3px 3px 0 #b9d9ea',
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Mail size={14} /> Invia Mail Sitoh! ({selectedIds.length})
+              </button>
 
               <button
                 type="button"
@@ -1363,6 +1516,40 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                 </button>
                               )}
                               {l.city && <span>📍 {l.city}</span>}
+                              {(() => {
+                                const foundEm = getPrimaryEmailFromLead(l);
+                                const sentInfo = outreachByLeadId.get(l.id);
+                                return (
+                                  <>
+                                    {foundEm && (
+                                      <span style={{ color: '#38bdf8', fontWeight: 600 }} title={`Email estratta: ${foundEm}`}>
+                                        ✉️ {foundEm}
+                                      </span>
+                                    )}
+                                    {sentInfo && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setOutreachModal({ open: true, tab: 'history', leads: [] });
+                                        }}
+                                        style={{
+                                          fontSize: '0.66rem',
+                                          fontWeight: 800,
+                                          padding: '1px 7px',
+                                          borderRadius: '999px',
+                                          border: 'none',
+                                          cursor: 'pointer',
+                                          background: sentInfo.status === 'REPLIED' ? 'rgba(16,185,129,0.22)' : 'rgba(56,189,248,0.18)',
+                                          color: sentInfo.status === 'REPLIED' ? '#34d399' : '#7dd3fc'
+                                        }}
+                                      >
+                                        {sentInfo.status === 'REPLIED' ? '💬 Risposta!' : '✓ Mail inviata'}
+                                      </button>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           </td>
                           <td style={{ padding: '0.6rem 0.5rem' }}>
@@ -1486,6 +1673,14 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setOutreachModal({ open: true, tab: 'compose', leads: [detailLead] })}
+                  title="Prepara e invia l'email HTML di presentazione Sitoh! per questo sito"
+                  style={{ padding: '4px 9px', borderRadius: '999px', border: '1.5px solid #111', background: '#faf8f4', color: '#111', boxShadow: '2px 2px 0 #b9d9ea', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <Mail size={12} /> Mail Sitoh!
+                </button>
                 {detailLead.website && (
                   <button
                     type="button"
@@ -1784,6 +1979,24 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
           </div>
         </div>
       )}
+
+      {/* Sitoh! Outreach Email Composer, History & SMTP/IMAP Settings Modal */}
+      <SitohEmailModal
+        isOpen={outreachModal.open}
+        initialTab={outreachModal.tab}
+        selectedLeads={outreachModal.leads}
+        activeWorkspace={activeWorkspace}
+        currentUser={currentUser}
+        onClose={() => {
+          setOutreachModal(prev => ({ ...prev, open: false }));
+          // Ricarica stato config mail al close
+          fetch(`/api/lwa/mail-config?workspace=${encodeURIComponent(activeWorkspace || 'Sitoh!')}`, { cache: 'no-store' })
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => { if (d) setMailCfgStatus(d); })
+            .catch(() => {});
+        }}
+        onOutreachUpdated={(list) => setOutreachEmails(list)}
+      />
 
       {/* Toast */}
       {toast && (

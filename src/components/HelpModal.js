@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.65.0 — Invio Email HTML Sitoh! &amp; Monitoraggio Risposte IMAP in Analisi Web (LWA)</h4>
+                <ul style={noteUlStyle}>
+                  <li>✉️ <strong>Email HTML Personalizzata in Stile Sitoh! (<code>www.sitoh.it</code>):</strong> Direttamente in <em>🤝 Commerciale &gt; 🔬 Analisi Web (LWA)</em> puoi ora inviare un&apos;email commerciale HTML simpatica e fedele ai criteri grafici di <strong>Sitoh!</strong> (carta calda <code>#faf8f4</code>, nero inchiostro <code>#111</code>, fumetto celeste <code>#b9d9ea</code>, CTA a pillola con ombra celeste, &quot;Tre passi. Zero sbatti.&quot; e box prezzo trasparente) con anteprima HTML live prima dell&apos;invio!</li>
+                  <li>🎯 <strong>Selezione Rapida Siti Non Buoni con Email:</strong> Nuovo pulsante <code>✉️ Pronti Mail Sitoh!</code> per selezionare in 1 click i siti con email rilevata e criticità/design da migliorare (oppure invio singolo dal dossier o multiplo dalla barra selezione), inserendo in automatico nella mail il dominio e le criticità reali trovate da LWA.</li>
+                  <li>⚙️ <strong>Server Email in Uscita (SMTP) &amp; in Entrata (IMAP) Configurabili per Spazio:</strong> Pannello <code>⚙️ Server Mail</code> con campi dedicati per SMTP, IMAP, identità mittente e pulsanti <em>🧪 Testa SMTP / IMAP</em>.</li>
+                  <li>💬 <strong>Monitoraggio Risposte IMAP Automatico:</strong> Nuova scheda <em>📬 Inviate &amp; Risposte</em> con pulsante <code>🔄 Controlla Risposte (IMAP)</code> che controlla la casella in entrata, aggancia le risposte per thread/mittente e mostra il badge verde <code>💬 Risposta!</code> direttamente sulle righe LWA con anteprima del testo ricevuto!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛠️ v2.64.1 — Ricerca Categorie GMB Intelligente (Plurali, Varianti &amp; Sinonimi Italiani)</h4>
                 <ul style={noteUlStyle}>
                   <li>🔎 <strong>Matching Flessibile in Italiano su tutte le 3.979 Categorie GMB:</strong> Migliorato il motore di ricerca categorie in <em>🔬 Analisi Web (LWA)</em> (sia Rapida che Massiva) e <em>🎯 Opportunità</em> con riconoscimento automatico di plurali e varianti (es. digitando <em>&quot;pizzeria da asporto&quot;</em>, <em>&quot;pizzerie&quot;</em>, <em>&quot;ristoranti&quot;</em>, <em>&quot;cantieri navali&quot;</em>, <em>&quot;gelaterie&quot;</em>, <em>&quot;palestre&quot;</em> ora compaiono subito le categorie GMB ufficiali esatte come <code>Pizza da asporto</code>, <code>Pizzeria</code>, <code>Ristorante</code>, <code>Cantiere navale</code>).</li>

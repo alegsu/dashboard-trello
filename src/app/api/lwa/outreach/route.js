@@ -1,0 +1,185 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/utils/prisma';
+import nodemailer from 'nodemailer';
+import crypto from 'crypto';
+import { getWorkspaceMailConfig } from '../mail-config/route';
+import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemplate';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+// GET /api/lwa/outreach?workspace=... - Storico email inviate e risposte ricevute
+export async function GET(request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const workspace = (searchParams.get('workspace') || 'Sitoh!').trim();
+
+    const emails = await prisma.lwaOutreachEmail.findMany({
+      where: { workspace },
+      orderBy: { sentAt: 'desc' },
+      take: 250
+    });
+
+    const stats = {
+      total: emails.length,
+      sent: emails.filter(e => e.status === 'SENT').length,
+      replied: emails.filter(e => e.status === 'REPLIED').length,
+      errors: emails.filter(e => e.status === 'ERROR').length
+    };
+
+    return NextResponse.json({ emails, stats });
+  } catch (error) {
+    console.error('[LWA Outreach GET]', error);
+    return NextResponse.json({ error: 'Errore caricamento storico email' }, { status: 500 });
+  }
+}
+
+// POST /api/lwa/outreach - Invia email HTML Sitoh! a 1 o più destinatari selezionati
+export async function POST(request) {
+  try {
+    const body = await request.json();
+    const workspace = String(body.workspace || 'Sitoh!').trim() || 'Sitoh!';
+    const sentById = body.sentById || null;
+    const items = Array.isArray(body.items) ? body.items : [];
+
+    if (items.length === 0) {
+      return NextResponse.json({ error: 'Nessun destinatario selezionato' }, { status: 400 });
+    }
+
+    const cfg = await getWorkspaceMailConfig(workspace);
+    if (!cfg.smtpHost || !cfg.smtpUser || !cfg.smtpPass) {
+      return NextResponse.json(
+        { error: `Server email in uscita (SMTP) non configurato per "${workspace}". Clicca su "⚙️ Server Mail" per inserire SMTP e IMAP.` },
+        { status: 400 }
+      );
+    }
+
+    const transporter = nodemailer.createTransport({
+      host: cfg.smtpHost,
+      port: parseInt(cfg.smtpPort, 10) || 465,
+      secure: cfg.smtpSecure !== false,
+      auth: {
+        user: cfg.smtpUser,
+        pass: cfg.smtpPass
+      },
+      connectionTimeout: 12000,
+      greetingTimeout: 12000,
+      tls: { rejectUnauthorized: false }
+    });
+
+    const fromAddress = cfg.fromEmail || cfg.smtpUser;
+    const fromHeader = cfg.fromName ? `"${cfg.fromName.replace(/"/g, '')}" <${fromAddress}>` : fromAddress;
+    const replyToHeader = cfg.replyTo || fromAddress;
+    const domainPart = (fromAddress.split('@')[1] || 'sitoh.it').replace(/[^a-z0-9.-]/gi, '');
+
+    const results = [];
+    let sentCount = 0;
+    let errorCount = 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const toEmail = String(item.toEmail || '').trim();
+      if (!toEmail || !toEmail.includes('@')) continue;
+
+      const businessName = String(item.businessName || '').trim() || 'Attività';
+      const website = String(item.website || '').trim();
+      const subject = String(item.subject || `Un'idea pronta per ${businessName} — Sitoh!`).trim();
+      const issues = Array.isArray(item.issues) ? item.issues : [];
+
+      const htmlBody =
+        item.htmlBody ||
+        buildSitohHtmlEmail({
+          businessName,
+          website,
+          issues,
+          customIntro: item.customIntro || '',
+          customClosing: item.customClosing || '',
+          ctaText: item.ctaText || 'Guarda come funziona Sitoh! →',
+          ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
+          senderName: cfg.fromName || 'Il team di Sitoh!',
+          senderPhone: cfg.senderPhone || '',
+          showPricing: item.showPricing !== false
+        });
+
+      const textBody =
+        item.textBody ||
+        buildSitohPlainText({
+          businessName,
+          website,
+          issues,
+          customIntro: item.customIntro || '',
+          customClosing: item.customClosing || '',
+          ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
+          senderName: cfg.fromName || 'Il team di Sitoh!',
+          senderPhone: cfg.senderPhone || '',
+          showPricing: item.showPricing !== false
+        });
+
+      const generatedMessageId = `<sitoh-${Date.now()}-${crypto.randomBytes(5).toString('hex')}@${domainPart}>`;
+
+      try {
+        const info = await transporter.sendMail({
+          from: fromHeader,
+          to: toEmail,
+          replyTo: replyToHeader,
+          subject,
+          text: textBody,
+          html: htmlBody,
+          messageId: generatedMessageId
+        });
+
+        const record = await prisma.lwaOutreachEmail.create({
+          data: {
+            workspace,
+            lwaLeadId: item.lwaLeadId || null,
+            businessName,
+            website,
+            toEmail,
+            subject,
+            htmlBody,
+            messageId: info.messageId || generatedMessageId,
+            status: 'SENT',
+            sentById,
+            sentAt: new Date()
+          }
+        });
+
+        sentCount++;
+        results.push(record);
+      } catch (sendErr) {
+        const record = await prisma.lwaOutreachEmail.create({
+          data: {
+            workspace,
+            lwaLeadId: item.lwaLeadId || null,
+            businessName,
+            website,
+            toEmail,
+            subject,
+            htmlBody,
+            messageId: generatedMessageId,
+            status: 'ERROR',
+            errorMessage: String(sendErr?.message || 'Errore invio SMTP').slice(0, 300),
+            sentById,
+            sentAt: new Date()
+          }
+        });
+        errorCount++;
+        results.push(record);
+      }
+
+      // Piccola pausa tra invii multipli per rispettare i limiti anti-throttling del server SMTP
+      if (i < items.length - 1) {
+        await new Promise(r => setTimeout(r, 350));
+      }
+    }
+
+    return NextResponse.json({
+      sentCount,
+      errorCount,
+      records: results
+    });
+  } catch (error) {
+    console.error('[LWA Outreach POST]', error);
+    return NextResponse.json({ error: error.message || 'Errore durante invio email' }, { status: 500 });
+  }
+}
