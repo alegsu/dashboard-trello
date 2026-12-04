@@ -292,7 +292,7 @@ export default function SitohEmailModal({
       } else {
         setSendSummary({
           ok: true,
-          message: `🚀 Invio completato: ${data.sentCount} inviate${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}!`
+          message: `🚀 Invio completato: ${data.sentCount} inviate${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}${data.skippedCount > 0 ? `, ${data.skippedCount} contatti disiscritti esclusi` : ''}!`
         });
         await loadConfigAndHistory();
       }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import { DEFAULT_CRM_STAGES } from '@/utils/permissions';
+import { outreachSuppressionKey } from '@/utils/outreachSuppression';
 import { getWorkspaceMailConfig } from '../../../mail-config/route';
 
 export const dynamic = 'force-dynamic';
@@ -8,8 +9,16 @@ export const dynamic = 'force-dynamic';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type'
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Cache-Control': 'no-store'
 };
+
+function excludedResponse() {
+  return NextResponse.json({ error: 'Contatto disiscritto dagli inviti', status: 'UNSUBSCRIBED' }, {
+    status: 409,
+    headers: CORS_HEADERS
+  });
+}
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
@@ -167,6 +176,8 @@ export async function GET(request, { params }) {
     const replyEmail = cfg.replyTo || cfg.fromEmail || cfg.smtpUser || 'ciao@sitoh.it';
 
     if (action === 'reconsider') {
+      const key = outreachSuppressionKey(outreach.workspace || 'Sitoh!', outreach.toEmail);
+      if (await prisma.systemSetting.findUnique({ where: { key } })) return excludedResponse();
       const phone = String(searchParams.get('phone') || '').trim();
       const note = String(searchParams.get('note') || '').trim();
       const lead = await moveOutreachToPipelineStage(outreach, {
@@ -204,7 +215,7 @@ export async function GET(request, { params }) {
     }
 
     if (action === 'no') {
-      if (outreach.status !== 'REPLIED') {
+      if (outreach.status !== 'REPLIED' && outreach.status !== 'DECLINED') {
         const lead = await moveOutreachToPipelineStage(outreach, {
           targetSlug: 'NO',
           sourceLabel: 'Email Sitoh! (Click No)',
@@ -255,12 +266,18 @@ export async function GET(request, { params }) {
   }
 }
 
-// POST /api/lwa/outreach/response/[token] - Registra "no" (entra in pipeline NO) o "reconsider" (entra in pipeline Opportunità!)
+// POST /api/lwa/outreach/response/[token] - Registra la scelta o la disiscrizione dagli inviti.
 export async function POST(request, { params }) {
   try {
     const { token } = await params;
-    const body = await request.json().catch(() => ({}));
-    const action = body.action === 'reconsider' ? 'reconsider' : 'no';
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Richiesta non valida' }, { status: 400, headers: CORS_HEADERS });
+    }
+    const action = body.action ?? 'no';
+    if (!['no', 'reconsider', 'unsubscribe'].includes(action)) {
+      return NextResponse.json({ error: 'Scelta non valida' }, { status: 400, headers: CORS_HEADERS });
+    }
     const phone = String(body.phone || '').trim();
     const note = String(body.note || '').trim();
 
@@ -270,6 +287,30 @@ export async function POST(request, { params }) {
 
     if (!outreach) {
       return NextResponse.json({ error: 'Link non trovato' }, { status: 404, headers: CORS_HEADERS });
+    }
+
+    const workspace = outreach.workspace || 'Sitoh!';
+    const key = outreachSuppressionKey(workspace, outreach.toEmail);
+    if (action === 'unsubscribe') {
+      const now = new Date();
+      const changes = [
+        prisma.systemSetting.upsert({ where: { key }, create: { key, value: now.toISOString() }, update: {} }),
+        prisma.lwaOutreachEmail.update({
+          where: { id: outreach.id },
+          data: { status: 'DECLINED', declinedAt: outreach.declinedAt || now }
+        })
+      ];
+      if (outreach.pipelineLeadId) {
+        changes.push(prisma.lead.updateMany({
+          where: { id: outreach.pipelineLeadId, brand: workspace, status: { not: 'NO' } },
+          data: { status: 'NO', stageEnteredAt: now }
+        }));
+      }
+      await prisma.$transaction(changes);
+      return NextResponse.json({ ok: true, status: 'UNSUBSCRIBED' }, { headers: CORS_HEADERS });
+    }
+    if (action === 'reconsider' && await prisma.systemSetting.findUnique({ where: { key } })) {
+      return excludedResponse();
     }
 
     const cfg = await getWorkspaceMailConfig(outreach.workspace);
@@ -285,7 +326,7 @@ export async function POST(request, { params }) {
           website: outreach.website,
           replyEmail,
           senderPhone: cfg.senderPhone || ''
-        });
+        }, { headers: CORS_HEADERS });
       }
 
       const lead = await moveOutreachToPipelineStage(outreach, {
@@ -310,7 +351,7 @@ export async function POST(request, { params }) {
         website: outreach.website,
         replyEmail,
         senderPhone: cfg.senderPhone || ''
-      });
+      }, { headers: CORS_HEADERS });
     }
 
     // ACTION === 'reconsider': il prospect sulla landing del "NO" ci ha ripensato e vuole la demo a 99€/mese!

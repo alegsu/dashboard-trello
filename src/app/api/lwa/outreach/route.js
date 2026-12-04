@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import { getWorkspaceMailConfig } from '../mail-config/route';
 import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemplate';
+import { outreachSuppressionKey } from '@/utils/outreachSuppression';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -88,6 +89,7 @@ export async function POST(request) {
     const results = [];
     let sentCount = 0;
     let errorCount = 0;
+    let skippedCount = 0;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -142,6 +144,12 @@ export async function POST(request) {
       });
 
       const generatedMessageId = `<sitoh-${Date.now()}-${crypto.randomBytes(5).toString('hex')}@${domainPart}>`;
+
+      const key = outreachSuppressionKey(workspace, toEmail);
+      if (await prisma.systemSetting.findUnique({ where: { key } })) {
+        skippedCount++;
+        continue;
+      }
 
       try {
         const info = await transporter.sendMail({
@@ -203,6 +211,7 @@ export async function POST(request) {
     return NextResponse.json({
       sentCount,
       errorCount,
+      skippedCount,
       records: results
     });
   } catch (error) {
