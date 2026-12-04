@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.66.2 — Pagina &quot;No&quot; Precompilata su <code>sitoh.it/proposta-sitoh/</code> + Parametri Dinamici &amp; API &quot;Ci ho ripensato&quot;</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔗 <strong>Default Precompilato <code>https://sitoh.it/proposta-sitoh/</code>:</strong> Il campo link della pagina «No, non mi interessa» è ora precompilato automaticamente sia in <em>Server Mail</em> che nel <em>Compositore</em>.</li>
+                  <li>✨ <strong>Parametri <code>?azienda=…&amp;sito=…&amp;token=…</code> + CORS Abilitato:</strong> Al click su «No», dopo aver inserito il lead nella colonna <strong>🚫 No</strong> della Pipeline, GestionAle fa redirect passando nome azienda, sito e token alla pagina su <code>sitoh.it</code>, e supporta chiamate esterne <code>action=reconsider</code> per spostare istantaneamente chi ci ripensa da <strong>🚫 No</strong> a <strong>🎯 Opportunità</strong>!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛠️ v2.66.1 — Fix Destinatario &quot;A&quot; sul Pulsante SÌ + Link Pagina &quot;No&quot; Personalizzabile sul Tuo Sito</h4>
                 <ul style={noteUlStyle}>
                   <li>✉️ <strong>Fix Campo &quot;A&quot; Precompilato in Gmail/Outlook:</strong> Rimosso l&apos;encoding errato di <code>@</code> (<code>%40</code>) nel link <code>mailto:</code> del pulsante verde <em>✅ SÌ, MI INTERESSA!</em>: ora il campo destinatario <strong>A</strong> compare sempre correttamente compilato con la tua email di risposta!</li>

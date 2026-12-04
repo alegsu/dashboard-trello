@@ -32,7 +32,7 @@ export default function SitohEmailModal({
     fromEmail: '',
     replyTo: '',
     senderPhone: '',
-    noRedirectUrl: '',
+    noRedirectUrl: 'https://sitoh.it/proposta-sitoh/',
     smtpHost: '',
     smtpPort: 465,
     smtpSecure: true,
@@ -59,7 +59,7 @@ export default function SitohEmailModal({
   );
   const [yesCtaText, setYesCtaText] = useState('✅ SÌ, MI INTERESSA! Fammi vedere la demo →');
   const [noCtaText, setNoCtaText] = useState('No, non mi interessa');
-  const [noRedirectUrl, setNoRedirectUrl] = useState('');
+  const [noRedirectUrl, setNoRedirectUrl] = useState('https://sitoh.it/proposta-sitoh/');
   const [ctaUrl, setCtaUrl] = useState('https://www.sitoh.it');
   const [showPricing, setShowPricing] = useState(true);
   const [previewPaneMode, setPreviewPaneMode] = useState('preview'); // 'preview' | 'html'
@@ -117,14 +117,14 @@ export default function SitohEmailModal({
       if (resCfg.ok) {
         const c = await resCfg.json();
         setMailConfig(c);
-        setNoRedirectUrl((prev) => prev || c.noRedirectUrl || '');
+        setNoRedirectUrl(c.noRedirectUrl || 'https://sitoh.it/proposta-sitoh/');
         setCfgForm((prev) => ({
           ...prev,
           fromName: c.fromName || prev.fromName,
           fromEmail: c.fromEmail || '',
           replyTo: c.replyTo || '',
           senderPhone: c.senderPhone || '',
-          noRedirectUrl: c.noRedirectUrl || '',
+          noRedirectUrl: c.noRedirectUrl || 'https://sitoh.it/proposta-sitoh/',
           smtpHost: c.smtpHost || '',
           smtpPort: c.smtpPort || 465,
           smtpSecure: c.smtpSecure !== false,

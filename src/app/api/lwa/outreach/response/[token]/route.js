@@ -5,6 +5,26 @@ import { getWorkspaceMailConfig } from '../../../mail-config/route';
 
 export const dynamic = 'force-dynamic';
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type'
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
+
+function buildRedirectWithParams(rawTarget, { businessName, website, token }) {
+  const normalized = /^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`;
+  const parsed = new URL(normalized);
+  if (businessName) parsed.searchParams.set('azienda', businessName);
+  const cleanSite = String(website || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  if (cleanSite) parsed.searchParams.set('sito', cleanSite);
+  if (token) parsed.searchParams.set('token', token);
+  return parsed.toString();
+}
+
 async function ensureStageForWorkspace(workspace, stageDef) {
   const existing = await prisma.crmStage.findMany({
     where: { workspace },
@@ -146,6 +166,43 @@ export async function GET(request, { params }) {
     const cfg = await getWorkspaceMailConfig(outreach.workspace);
     const replyEmail = cfg.replyTo || cfg.fromEmail || cfg.smtpUser || 'ciao@sitoh.it';
 
+    if (action === 'reconsider') {
+      const phone = String(searchParams.get('phone') || '').trim();
+      const note = String(searchParams.get('note') || '').trim();
+      const lead = await moveOutreachToPipelineStage(outreach, {
+        targetSlug: 'OPPORTUNITA',
+        sourceLabel: 'Landing Sitoh! (Ci ha ripensato - SÌ)',
+        phone,
+        noteLine: `🔥 CI HA RIPENSATO dalla landing Sitoh! Vuole vedere la demo gratuita a 99 €/mese.${phone ? ` Telefono: ${phone}.` : ''}${note ? ` Nota: ${note}` : ''}`
+      });
+
+      const snippet = [
+        '🔥 CI HA RIPENSATO dalla landing Sitoh! Vuole vedere la demo gratuita a 99 €/mese!',
+        phone ? `📞 Telefono lasciato: ${phone}` : '',
+        note ? `💬 Nota: ${note}` : ''
+      ].filter(Boolean).join('\n');
+
+      await prisma.lwaOutreachEmail.update({
+        where: { id: outreach.id },
+        data: {
+          status: 'REPLIED',
+          repliedAt: new Date(),
+          replyFrom: outreach.toEmail,
+          replySubject: `🔥 Ci ha ripensato — Demo Sitoh! a 99€/mese (${outreach.businessName})`,
+          replySnippet: snippet,
+          pipelineLeadId: lead.id
+        }
+      });
+
+      if (redirectParam && /^https?:\/\//i.test(redirectParam)) {
+        return NextResponse.redirect(redirectParam);
+      }
+      return NextResponse.json(
+        { ok: true, status: 'REPLIED', businessName: outreach.businessName },
+        { headers: CORS_HEADERS }
+      );
+    }
+
     if (action === 'no') {
       if (outreach.status !== 'REPLIED') {
         const lead = await moveOutreachToPipelineStage(outreach, {
@@ -164,28 +221,34 @@ export async function GET(request, { params }) {
         });
       }
 
-      const rawTarget = redirectParam || String(cfg.noRedirectUrl || '').trim();
+      const rawTarget = redirectParam || String(cfg.noRedirectUrl || 'https://sitoh.it/proposta-sitoh/').trim();
       if (rawTarget) {
-        const normalizedTarget = /^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`;
         try {
-          const parsed = new URL(normalizedTarget);
-          return NextResponse.redirect(parsed.toString());
+          const finalUrl = buildRedirectWithParams(rawTarget, {
+            businessName: outreach.businessName,
+            website: outreach.website,
+            token
+          });
+          return NextResponse.redirect(finalUrl);
         } catch {}
       }
 
-      // Fallback alla landing interna Sitoh! se nessun URL esterno è configurato
+      // Fallback alla landing interna Sitoh!
       const fallbackUrl = new URL(`/sitoh-response/${token}`, request.url);
       return NextResponse.redirect(fallbackUrl);
     }
 
-    return NextResponse.json({
-      businessName: outreach.businessName,
-      website: outreach.website,
-      status: outreach.status,
-      workspace: outreach.workspace,
-      replyEmail,
-      senderPhone: cfg.senderPhone || ''
-    });
+    return NextResponse.json(
+      {
+        businessName: outreach.businessName,
+        website: outreach.website,
+        status: outreach.status,
+        workspace: outreach.workspace,
+        replyEmail,
+        senderPhone: cfg.senderPhone || ''
+      },
+      { headers: CORS_HEADERS }
+    );
   } catch (error) {
     console.error('[Outreach Response GET]', error);
     return NextResponse.json({ error: 'Errore caricamento pagina' }, { status: 500 });
@@ -206,7 +269,7 @@ export async function POST(request, { params }) {
     });
 
     if (!outreach) {
-      return NextResponse.json({ error: 'Link non trovato' }, { status: 404 });
+      return NextResponse.json({ error: 'Link non trovato' }, { status: 404, headers: CORS_HEADERS });
     }
 
     const cfg = await getWorkspaceMailConfig(outreach.workspace);
@@ -276,16 +339,19 @@ export async function POST(request, { params }) {
       }
     });
 
-    return NextResponse.json({
-      ok: true,
-      status: 'REPLIED',
-      businessName: outreach.businessName,
-      website: outreach.website,
-      replyEmail,
-      senderPhone: cfg.senderPhone || ''
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        status: 'REPLIED',
+        businessName: outreach.businessName,
+        website: outreach.website,
+        replyEmail,
+        senderPhone: cfg.senderPhone || ''
+      },
+      { headers: CORS_HEADERS }
+    );
   } catch (error) {
     console.error('[Outreach Response POST]', error);
-    return NextResponse.json({ error: 'Errore registrazione risposta' }, { status: 500 });
+    return NextResponse.json({ error: 'Errore registrazione risposta' }, { status: 500, headers: CORS_HEADERS });
   }
 }
