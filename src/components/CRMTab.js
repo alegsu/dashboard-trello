@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import LeadModal from './LeadModal';
 import OpportunitiesView from './OpportunitiesView';
 import LwaAnalyzerView from './LwaAnalyzerView';
+import OutreachListView from './OutreachListView';
 import confetti from 'canvas-confetti';
 import {
   resolveWorkspaceFromBoard,
@@ -33,10 +34,11 @@ function formatDateKey(dateObj) {
 }
 
 export default function CRMTab({ users = [], currentUser, activeBoard, boards = [], onSelectBoard }) {
-  const [crmSubTab, setCrmSubTab] = useState('pipeline'); // 'pipeline' | 'calendar' | 'opportunities' | 'analyzer'
+  const [crmSubTab, setCrmSubTab] = useState('pipeline'); // 'pipeline' | 'outreach' | 'calendar' | 'opportunities' | 'analyzer'
   const [stages, setStages] = useState([]);
   const [leads, setLeads] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
+  const [outreachEmails, setOutreachEmails] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editingLead, setEditingLead] = useState(null);
 
@@ -89,14 +91,19 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
     try {
       const wsParam = encodeURIComponent(activeWorkspace);
       const t = Date.now();
-      const [resStages, resLeads, resOpps] = await Promise.all([
+      const [resStages, resLeads, resOpps, resOutreach] = await Promise.all([
         fetch(`/api/crm/stages?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
         fetch(`/api/leads?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
-        fetch(`/api/opportunities?workspace=${wsParam}&t=${t}`, { cache: 'no-store' })
+        fetch(`/api/opportunities?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
+        fetch(`/api/lwa/outreach?workspace=${wsParam}&t=${t}`, { cache: 'no-store' })
       ]);
       if (resStages.ok) setStages(await resStages.json());
       if (resLeads.ok) setLeads(await resLeads.json());
       if (resOpps.ok) setOpportunities(await resOpps.json());
+      if (resOutreach.ok) {
+        const od = await resOutreach.json();
+        setOutreachEmails(od.emails || []);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -108,22 +115,27 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
     fetchWorkspaceData();
   }, [fetchWorkspaceData]);
 
-  // Refresh silenzioso Pipeline (usato al cambio sub-tab e dopo invio mail / risposte / promozione LWA)
+  // Refresh silenzioso Pipeline + Lista Mail Inviate (usato al cambio sub-tab e dopo invio mail / risposte / promozione LWA)
   const refreshPipelineData = useCallback(async () => {
     try {
       const wsParam = encodeURIComponent(activeWorkspace);
       const t = Date.now();
-      const [resStages, resLeads] = await Promise.all([
+      const [resStages, resLeads, resOutreach] = await Promise.all([
         fetch(`/api/crm/stages?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
-        fetch(`/api/leads?workspace=${wsParam}&t=${t}`, { cache: 'no-store' })
+        fetch(`/api/leads?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
+        fetch(`/api/lwa/outreach?workspace=${wsParam}&t=${t}`, { cache: 'no-store' })
       ]);
       if (resStages.ok) setStages(await resStages.json());
       if (resLeads.ok) setLeads(await resLeads.json());
+      if (resOutreach.ok) {
+        const od = await resOutreach.json();
+        setOutreachEmails(od.emails || []);
+      }
     } catch {}
   }, [activeWorkspace]);
 
   useEffect(() => {
-    if (crmSubTab === 'pipeline' || crmSubTab === 'calendar') {
+    if (crmSubTab === 'pipeline' || crmSubTab === 'calendar' || crmSubTab === 'outreach') {
       refreshPipelineData();
     }
   }, [crmSubTab, refreshPipelineData]);
@@ -449,11 +461,13 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
               <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--text-primary)' }}>
                 {crmSubTab === 'pipeline'
                   ? '🤝 Pipeline Commerciale'
-                  : crmSubTab === 'calendar'
-                    ? '📆 Calendario Appuntamenti'
-                    : crmSubTab === 'opportunities'
-                      ? '🎯 Radar Opportunità'
-                      : '🔬 Analisi Web Opportunità (LWA)'}
+                  : crmSubTab === 'outreach'
+                    ? '📬 Registro Mail Inviate'
+                    : crmSubTab === 'calendar'
+                      ? '📆 Calendario Appuntamenti'
+                      : crmSubTab === 'opportunities'
+                        ? '🎯 Radar Opportunità'
+                        : '🔬 Analisi Web Opportunità (LWA)'}
               </h1>
 
               {/* Active Workspace Scope Pill / Switcher */}
@@ -470,7 +484,7 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                   fontSize: '0.76rem',
                   fontWeight: 700
                 }}
-                title="I dati commerciali (Pipeline, Appuntamenti, Opportunità, Analisi LWA) sono isolati per spazio di lavoro"
+                title="I dati commerciali (Pipeline, Mail Inviate, Appuntamenti, Opportunità, Analisi LWA) sono isolati per spazio di lavoro"
               >
                 <span>🏢 Spazio:</span>
                 {workspaceOptions.length > 1 && onSelectBoard ? (
@@ -501,11 +515,13 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
             <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
               {crmSubTab === 'pipeline'
                 ? 'Pipeline semiautomatica con timer di permanenza per colonna (i più vecchi sempre in alto per priorità di ricontatto).'
-                : crmSubTab === 'calendar'
-                  ? `Appuntamenti commerciali e reminder schedulati per lo spazio ${activeWorkspace}.`
-                  : crmSubTab === 'opportunities'
-                    ? `Opportunità rilevate per ${activeWorkspace}: spunta il flag "In Pipeline" per spostarle direttamente nella colonna 🎯 Opportunità.`
-                    : `Scansioni siti web e ricerche aziende isolate nello spazio ${activeWorkspace}.`}
+                : crmSubTab === 'outreach'
+                  ? `Elenco completo di tutte le attività contattate via email nello spazio ${activeWorkspace}, con stato risposte e colonna Pipeline live.`
+                  : crmSubTab === 'calendar'
+                    ? `Appuntamenti commerciali e reminder schedulati per lo spazio ${activeWorkspace}.`
+                    : crmSubTab === 'opportunities'
+                      ? `Opportunità rilevate per ${activeWorkspace}: spunta il flag "In Pipeline" per spostarle direttamente nella colonna 🎯 Opportunità.`
+                      : `Scansioni siti web e ricerche aziende isolate nello spazio ${activeWorkspace}.`}
             </p>
           </div>
 
@@ -531,6 +547,29 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
               <span>🤝 Pipeline</span>
               <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '10px', background: crmSubTab === 'pipeline' ? 'rgba(0,0,0,0.18)' : 'var(--bg-elevated)' }}>
                 {leads.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCrmSubTab('outreach')}
+              style={{
+                padding: '0.42rem 0.85rem',
+                borderRadius: '7px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                background: crmSubTab === 'outreach' ? '#0ea5e9' : 'transparent',
+                color: crmSubTab === 'outreach' ? '#ffffff' : 'var(--text-secondary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>📬 Mail Inviate</span>
+              <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '10px', background: crmSubTab === 'outreach' ? 'rgba(0,0,0,0.22)' : 'var(--bg-elevated)' }}>
+                {outreachEmails.length}
               </span>
             </button>
 
@@ -706,6 +745,16 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
               setLeads(prev => [createdLead, ...prev]);
             }
           }}
+        />
+      ) : crmSubTab === 'outreach' ? (
+        <OutreachListView
+          activeWorkspace={activeWorkspace}
+          emails={outreachEmails}
+          stageBySlug={stageBySlug}
+          leads={leads}
+          onOpenLeadModal={(lead) => setEditingLead(lead)}
+          onGoToAnalyzer={() => setCrmSubTab('analyzer')}
+          onRefreshAll={refreshPipelineData}
         />
       ) : crmSubTab === 'analyzer' ? (
         <LwaAnalyzerView

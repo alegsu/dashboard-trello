@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>📬 v2.69.0 — Registro Completo &quot;Mail Inviate&quot; in Commerciale (Stato, Risposte, Pipeline &amp; Export Excel)</h4>
+                <ul style={noteUlStyle}>
+                  <li>📋 <strong>Nuova Vista Dedicata &quot;📬 Mail Inviate&quot;:</strong> Nel modulo Commerciale trovi ora il tab dedicato con la lista completa di tutte le attività a cui è stata inviata la mail, con data/ora invio, sito, indirizzo contattato, oggetto, stato (<em>In attesa / Risposta ricevuta / Click NO / Errore</em>) e la colonna live attuale in Pipeline.</li>
+                  <li>👁️ <strong>Anteprima Mail &amp; Risposta + Accesso Diretto alla Scheda Pipeline:</strong> Clicca <em>Mail</em> per rileggere il codice HTML esatto inviato e l&apos;eventuale risposta, oppure <em>🤝 Scheda</em> per aprire subito il lead in Pipeline, più pulsante <strong>🔄 Controlla Risposte (IMAP)</strong> ed export <strong>📥 Excel</strong>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🤝 v2.68.0 — Tracciamento Automatico Completo in Pipeline (Contattati, Risposte IMAP, Click NO &amp; Invio Diretto da LWA)</h4>
                 <ul style={noteUlStyle}>
                   <li>✉️ <strong>Invio Mail Sitoh! → Automaticamente in Pipeline (1° Contatto):</strong> Appena invii una mail di presentazione da LWA, l&apos;attività viene creata (o aggiornata senza duplicati) nella colonna <strong>1° Contatto</strong> della Pipeline con email, telefono, sito, data/ora invio e timer SLA attivo.</li>

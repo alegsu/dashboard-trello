@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { getWorkspaceMailConfig } from '../mail-config/route';
 import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemplate';
 import { outreachSuppressionKey } from '@/utils/outreachSuppression';
-import { syncOutreachToPipeline } from '@/utils/outreachPipelineSync';
+import { syncOutreachToPipeline, backfillWorkspaceOutreachToPipeline } from '@/utils/outreachPipelineSync';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,27 +21,60 @@ function resolvePublicBaseUrl(request) {
   }
 }
 
-// GET /api/lwa/outreach?workspace=... - Storico email inviate, risposte ricevute e click NO
+// GET /api/lwa/outreach?workspace=... - Storico completo di tutte le attività contattate via mail + stato live in Pipeline
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const workspace = (searchParams.get('workspace') || 'Sitoh!').trim();
 
-    const emails = await prisma.lwaOutreachEmail.findMany({
-      where: { workspace },
-      orderBy: { sentAt: 'desc' },
-      take: 250
+    await backfillWorkspaceOutreachToPipeline(workspace).catch(() => {});
+
+    const [emails, pipelineLeads] = await Promise.all([
+      prisma.lwaOutreachEmail.findMany({
+        where: { workspace },
+        orderBy: { sentAt: 'desc' },
+        take: 500
+      }),
+      prisma.lead.findMany({
+        where: { brand: workspace },
+        select: {
+          id: true,
+          companyName: true,
+          email: true,
+          phone: true,
+          status: true,
+          stageEnteredAt: true,
+          appointmentDate: true
+        }
+      })
+    ]);
+
+    const leadById = new Map(pipelineLeads.map(l => [l.id, l]));
+    const leadByEmail = new Map();
+    for (const l of pipelineLeads) {
+      if (l.email) leadByEmail.set(l.email.trim().toLowerCase(), l);
+    }
+
+    const enrichedEmails = emails.map(e => {
+      const linked =
+        (e.pipelineLeadId && leadById.get(e.pipelineLeadId)) ||
+        (e.toEmail && leadByEmail.get(e.toEmail.trim().toLowerCase())) ||
+        null;
+      return {
+        ...e,
+        pipelineLead: linked
+      };
     });
 
     const stats = {
-      total: emails.length,
-      sent: emails.filter(e => e.status === 'SENT').length,
-      replied: emails.filter(e => e.status === 'REPLIED').length,
-      declined: emails.filter(e => e.status === 'DECLINED').length,
-      errors: emails.filter(e => e.status === 'ERROR').length
+      total: enrichedEmails.length,
+      sent: enrichedEmails.filter(e => e.status === 'SENT').length,
+      replied: enrichedEmails.filter(e => e.status === 'REPLIED').length,
+      declined: enrichedEmails.filter(e => e.status === 'DECLINED').length,
+      errors: enrichedEmails.filter(e => e.status === 'ERROR').length
     };
 
-    return NextResponse.json({ emails, stats });
+    return NextResponse.json({ emails: enrichedEmails, stats });
   } catch (error) {
     console.error('[LWA Outreach GET]', error);
     return NextResponse.json({ error: 'Errore caricamento storico email' }, { status: 500 });
