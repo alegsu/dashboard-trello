@@ -119,15 +119,20 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [filterSearch, setFilterSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [filterWebsite, setFilterWebsite] = useState('ALL');
+  const [filterEmail, setFilterEmail] = useState('ALL'); // ALL | WITH_EMAIL | WITHOUT_EMAIL
   const [filterGrade, setFilterGrade] = useState('ALL');
   const [filterOppState, setFilterOppState] = useState('ALL'); // ALL | NOT_PROMOTED | PROMOTED
   const [selectedIds, setSelectedIds] = useState([]);
   const [promoting, setPromoting] = useState(false);
   const [runningLevel2, setRunningLevel2] = useState(false);
   const [reauditing, setReauditing] = useState(false);
+  const [findingEmails, setFindingEmails] = useState(false);
+  const [findEmailsProgress, setFindEmailsProgress] = useState('');
 
   // Detail Drawer
   const [detailLead, setDetailLead] = useState(null);
+  const [manualEmailInput, setManualEmailInput] = useState('');
+  const [savingManualEmail, setSavingManualEmail] = useState(false);
   const [toast, setToast] = useState('');
 
   // Sitoh! Outreach Email & IMAP Monitor
@@ -174,6 +179,10 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   useEffect(() => {
     loadHistory();
   }, [loadHistory]);
+
+  useEffect(() => {
+    setManualEmailInput(getPrimaryEmailFromLead(detailLead) || '');
+  }, [detailLead?.id]);
 
   const selectCampaign = async (campId) => {
     setSelectedIds([]);
@@ -470,6 +479,88 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     }
   };
 
+  // 4c. RECUPERO APPROFONDITO EMAIL (Contatti, Privacy, Iubenda, Cloudflare, Sitemap, MX)
+  const handleFindEmails = async (idsToScan) => {
+    if (!idsToScan || idsToScan.length === 0 || findingEmails) return;
+    setFindingEmails(true);
+    let done = 0;
+    let totalFound = 0;
+    try {
+      const CHUNK = 5;
+      for (let i = 0; i < idsToScan.length; i += CHUNK) {
+        const chunk = idsToScan.slice(i, i + CHUNK);
+        setFindEmailsProgress(`${Math.min(idsToScan.length, done + chunk.length)}/${idsToScan.length}`);
+        const res = await fetch('/api/lwa/find-emails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ leadIds: chunk })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const byId = new Map((data.leads || []).map(l => [l.id, l]));
+          totalFound += Number(data.foundCount || 0);
+          const update = (list) => list.map(l => byId.get(l.id) || l);
+          setLeads(update);
+          setQuickAudits(update);
+          setDetailLead(prev => {
+            if (!prev || !byId.has(prev.id)) return prev;
+            const updated = byId.get(prev.id);
+            const firstEm = getPrimaryEmailFromLead(updated);
+            if (firstEm) setManualEmailInput(firstEm);
+            return updated;
+          });
+          for (const opp of (data.syncedOpportunities || [])) {
+            onOpportunitySynced?.(opp);
+          }
+        }
+        done += chunk.length;
+      }
+      showToast(
+        totalFound > 0
+          ? `✉️ Recuperate +${totalFound} nuove email da Contatti/Privacy/Iubenda!`
+          : `🔍 Scansione approfondita completata (${done} siti controllati)`
+      );
+    } catch {
+      showToast('Errore durante il recupero email');
+    } finally {
+      setFindingEmails(false);
+      setFindEmailsProgress('');
+    }
+  };
+
+  // 4d. SALVA / AGGIORNA EMAIL MANUALE SU LEAD (E SINCRONIZZA CON OPPORTUNITÀ / PIPELINE)
+  const handleSaveManualEmail = async (leadId, emailValue) => {
+    if (!leadId || savingManualEmail) return;
+    setSavingManualEmail(true);
+    try {
+      const res = await fetch(`/api/lwa/leads/${leadId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(emailValue || '').trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(`⚠️ ${data.error || 'Email non valida'}`);
+        return;
+      }
+      if (data.lead) {
+        const update = (list) => list.map(l => (l.id === leadId ? data.lead : l));
+        setLeads(update);
+        setQuickAudits(update);
+        setDetailLead(prev => (prev && prev.id === leadId ? data.lead : prev));
+        setManualEmailInput(getPrimaryEmailFromLead(data.lead) || '');
+        if (data.syncedOpportunity) {
+          onOpportunitySynced?.(data.syncedOpportunity);
+        }
+        showToast(emailValue ? `✉️ Email salvata (${emailValue.trim()}) ✓` : 'Email rimossa');
+      }
+    } catch {
+      showToast('Errore salvataggio email');
+    } finally {
+      setSavingManualEmail(false);
+    }
+  };
+
   // 4. LEVEL 2 ENRICHMENT (WHOIS + Hosting + OpenCorporates)
   const handleRunLevel2 = async (idsToEnrich) => {
     if (!idsToEnrich || idsToEnrich.length === 0) return;
@@ -576,6 +667,9 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       if (filterCategory !== 'ALL' && String(l.category || '').trim().toLowerCase() !== filterCategory) return false;
       if (filterWebsite === 'without' && l.website && l.reachable) return false;
       if (filterWebsite === 'with' && !l.website) return false;
+      const hasEm = Boolean(getPrimaryEmailFromLead(l));
+      if (filterEmail === 'WITH_EMAIL' && !hasEm) return false;
+      if (filterEmail === 'WITHOUT_EMAIL' && hasEm) return false;
       if (filterGrade !== 'ALL') {
         const grades = [l.normativaGrade, l.responsiveGrade, l.aggiornamentoGrade, l.cmsGrade];
         if (filterGrade === 'rosso' && !grades.includes('rosso')) return false;
@@ -585,17 +679,19 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       if (filterOppState === 'NOT_PROMOTED' && l.opportunityId) return false;
       if (filterOppState === 'PROMOTED' && !l.opportunityId) return false;
       if (q) {
-        const hay = [l.name, l.category, l.city, l.cap, l.website, l.cmsSummary].filter(Boolean).join(' ').toLowerCase();
+        const emailsStr = (l.audit?.contacts?.emails || []).join(' ');
+        const hay = [l.name, l.category, l.city, l.cap, l.website, l.cmsSummary, emailsStr].filter(Boolean).join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leads, filterSearch, filterCategory, filterWebsite, filterGrade, filterOppState]);
+  }, [leads, filterSearch, filterCategory, filterWebsite, filterEmail, filterGrade, filterOppState]);
 
   const kpis = useMemo(() => ({
     total: leads.length,
     high: leads.filter(l => l.opportunityScore >= 55).length,
     noSite: leads.filter(l => !l.website || !l.reachable).length,
+    withEmail: leads.filter(l => Boolean(getPrimaryEmailFromLead(l))).length,
     critical: leads.filter(l => l.normativaGrade === 'rosso' || l.responsiveGrade === 'rosso').length,
     promoted: leads.filter(l => Boolean(l.opportunityId)).length
   }), [leads]);
@@ -1207,6 +1303,54 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', color: '#10b981' }}>
                 🎯 In Opportunità: <strong>{kpis.promoted}</strong>
               </span>
+              <span
+                onClick={() => setFilterEmail(prev => (prev === 'WITH_EMAIL' ? 'ALL' : 'WITH_EMAIL'))}
+                title="Clicca per filtrare solo le attività con email trovata"
+                style={{
+                  fontSize: '0.78rem',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  background: filterEmail === 'WITH_EMAIL' ? 'rgba(56,189,248,0.28)' : 'rgba(56,189,248,0.12)',
+                  border: '1px solid rgba(56,189,248,0.4)',
+                  color: '#38bdf8',
+                  cursor: 'pointer'
+                }}
+              >
+                ✉️ Con Email: <strong>{kpis.withEmail}/{kpis.total}</strong>
+              </span>
+              {(() => {
+                const missingEmailWebsiteIds = leads
+                  .filter(l => {
+                    if (getPrimaryEmailFromLead(l)) return false;
+                    if (!l.website) return false;
+                    return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
+                  })
+                  .map(l => l.id);
+                if (missingEmailWebsiteIds.length === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    disabled={findingEmails}
+                    onClick={() => handleFindEmails(missingEmailWebsiteIds)}
+                    title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti senza email per recuperare gli indirizzi aziendali"
+                    style={{
+                      fontSize: '0.76rem',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      background: 'rgba(16,185,129,0.18)',
+                      border: '1px solid rgba(16,185,129,0.5)',
+                      color: '#34d399',
+                      fontWeight: 800,
+                      cursor: findingEmails ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <Mail size={12} /> {findingEmails ? `Ricerca email (${findEmailsProgress || '…'})…` : `🔍 Recupera Email (${missingEmailWebsiteIds.length})`}
+                  </button>
+                );
+              })()}
               {sitohReadyLeads.length > 0 && (
                 <button
                   type="button"
@@ -1297,6 +1441,22 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 <option value="without">Senza sito / KO</option>
                 <option value="with">Solo con sito</option>
               </select>
+              <select
+                value={filterEmail}
+                onChange={e => setFilterEmail(e.target.value)}
+                style={{
+                  padding: '0.35rem 0.5rem',
+                  borderRadius: '6px',
+                  border: filterEmail !== 'ALL' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
+                  background: filterEmail !== 'ALL' ? 'rgba(56,189,248,0.14)' : 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.78rem'
+                }}
+              >
+                <option value="ALL">Tutte le email</option>
+                <option value="WITH_EMAIL">✉️ Solo con Email</option>
+                <option value="WITHOUT_EMAIL">❌ Senza Email</option>
+              </select>
               <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
                 <option value="ALL">Tutte le valutazioni</option>
                 <option value="rosso">🔴 Criticità gravi</option>
@@ -1365,6 +1525,16 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 style={{ padding: '0.42rem 1rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <ArrowRightCircle size={14} /> {promoting ? 'Passaggio…' : `Passa ${selectedIds.length} nelle Opportunità`}
+              </button>
+
+              <button
+                type="button"
+                disabled={findingEmails}
+                onClick={() => handleFindEmails(selectedIds)}
+                title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti selezionati"
+                style={{ padding: '0.42rem 0.9rem', borderRadius: '6px', border: '1px solid #38bdf8', background: 'rgba(56,189,248,0.14)', color: '#38bdf8', fontWeight: 700, fontSize: '0.8rem', cursor: findingEmails ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <Search size={14} /> {findingEmails ? `Ricerca email (${findEmailsProgress || '…'})…` : '🔍 Recupera Email'}
               </button>
 
               <button
@@ -1521,14 +1691,34 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                               {l.city && <span>📍 {l.city}</span>}
                               {(() => {
                                 const foundEm = getPrimaryEmailFromLead(l);
+                                const emSource = foundEm ? l.audit?.contacts?.emailSources?.[foundEm] : '';
+                                const pecList = l.audit?.contacts?.pecEmails || [];
+                                const suggestedEm = !foundEm ? l.audit?.contacts?.suggestedEmail : '';
                                 const sentInfo = outreachByLeadId.get(l.id);
                                 return (
                                   <>
-                                    {foundEm && (
-                                      <span style={{ color: '#38bdf8', fontWeight: 600 }} title={`Email estratta: ${foundEm}`}>
-                                        ✉️ {foundEm}
+                                    {foundEm ? (
+                                      <span
+                                        style={{ color: '#38bdf8', fontWeight: 700 }}
+                                        title={`Email estratta${emSource ? ` (${emSource})` : ''}: ${foundEm}`}
+                                      >
+                                        ✉️ {foundEm}{emSource && emSource !== 'Homepage' ? ` (${emSource})` : ''}
                                       </span>
-                                    )}
+                                    ) : pecList.length > 0 ? (
+                                      <span
+                                        style={{ color: '#fbbf24', fontWeight: 600 }}
+                                        title={`Solo PEC trovata: ${pecList[0]}`}
+                                      >
+                                        📮 PEC: {pecList[0]}
+                                      </span>
+                                    ) : suggestedEm ? (
+                                      <span
+                                        style={{ color: '#a78bfa', fontWeight: 600 }}
+                                        title={`Dominio con posta attiva (MX ✓). Apri la scheda per confermare ${suggestedEm}`}
+                                      >
+                                        💡 MX: {suggestedEm}
+                                      </span>
+                                    ) : null}
                                     {sentInfo && (
                                       <button
                                         type="button"
@@ -1882,24 +2072,193 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               ))}
             </div>
 
-            {/* Contacts & Socials Extracted */}
+            {/* Contacts & Socials Extracted + Deep Email Finder & Manual Edit */}
             <div style={{ padding: '0.85rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-              <strong style={{ fontSize: '0.82rem', display: 'block', marginBottom: '0.45rem' }}>📇 Contatti &amp; Social estratti dal sito</strong>
-              <div style={{ fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '4px', color: 'var(--text-secondary)' }}>
-                <div>✉️ Email: <strong style={{ color: 'var(--text-primary)' }}>{detailLead.audit?.contacts?.emails?.join(', ') || 'Nessuna rilevata'}</strong></div>
-                <div>📞 Telefono: <strong style={{ color: 'var(--text-primary)' }}>{[detailLead.phone, ...(detailLead.audit?.contacts?.phones || [])].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'Nessuno rilevato'}</strong></div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
-                  {Object.entries(detailLead.audit?.contacts?.socials || {}).length === 0 ? (
-                    <span>Social: Nessun link social rilevato nel sito</span>
-                  ) : (
-                    Object.entries(detailLead.audit.contacts.socials).map(([plat, href]) => (
-                      <a key={plat} href={href} target="_blank" rel="noopener noreferrer" style={{ padding: '2px 8px', borderRadius: '6px', background: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', fontSize: '0.74rem', textDecoration: 'none', textTransform: 'capitalize' }}>
-                        {plat} ↗
-                      </a>
-                    ))
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
+                <strong style={{ fontSize: '0.82rem' }}>📇 Contatti &amp; Email (pronti per Pipeline &amp; Mail Sitoh!)</strong>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {detailLead.website && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(detailLead.website) && (
+                    <button
+                      type="button"
+                      disabled={findingEmails}
+                      onClick={() => handleFindEmails([detailLead.id])}
+                      style={{
+                        padding: '3px 9px',
+                        borderRadius: '6px',
+                        border: '1px solid rgba(16,185,129,0.55)',
+                        background: 'rgba(16,185,129,0.14)',
+                        color: '#34d399',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: findingEmails ? 'wait' : 'pointer'
+                      }}
+                    >
+                      {findingEmails ? 'Ricerca…' : '🔍 Cerca Email Approfondita'}
+                    </button>
                   )}
+                  <a
+                    href={`https://www.google.com/search?q=${encodeURIComponent(`"${detailLead.name}" ${detailLead.city || ''} email OR "@"`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-secondary)',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      textDecoration: 'none'
+                    }}
+                    title="Cerca l'email su Google in una nuova scheda"
+                  >
+                    🔎 Cerca su Google ↗
+                  </a>
                 </div>
               </div>
+
+              {(() => {
+                const emailsList = detailLead.audit?.contacts?.emails || [];
+                const pecList = detailLead.audit?.contacts?.pecEmails || [];
+                const sourcesMap = detailLead.audit?.contacts?.emailSources || {};
+                const suggestedEm = detailLead.audit?.contacts?.suggestedEmail || '';
+                return (
+                  <div style={{ fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px', color: 'var(--text-secondary)' }}>
+                    {emailsList.length > 0 ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                        <span>✉️ Email trovate:</span>
+                        {emailsList.map((em) => (
+                          <span
+                            key={em}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              background: 'rgba(56,189,248,0.14)',
+                              border: '1px solid rgba(56,189,248,0.4)',
+                              color: '#7dd3fc',
+                              fontWeight: 700,
+                              fontSize: '0.74rem'
+                            }}
+                          >
+                            {em}
+                            {sourcesMap[em] && (
+                              <span style={{ fontSize: '0.64rem', opacity: 0.85, background: 'rgba(0,0,0,0.22)', padding: '0px 5px', borderRadius: '6px' }}>
+                                {sourcesMap[em]}
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div>✉️ Email: <strong style={{ color: '#f87171' }}>Nessuna rilevata sul sito</strong></div>
+                    )}
+
+                    {pecList.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                        <span>📮 PEC rilevata:</span>
+                        {pecList.map((pec) => (
+                          <span
+                            key={pec}
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              background: 'rgba(245,158,11,0.14)',
+                              border: '1px solid rgba(245,158,11,0.35)',
+                              color: '#fbbf24',
+                              fontWeight: 600,
+                              fontSize: '0.72rem'
+                            }}
+                          >
+                            {pec}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {emailsList.length === 0 && suggestedEm && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '6px 10px', borderRadius: '7px', background: 'rgba(139,92,246,0.12)', border: '1px dashed rgba(139,92,246,0.45)' }}>
+                        <span style={{ color: '#c4b5fd', fontSize: '0.74rem' }}>
+                          💡 Dominio con server posta attivo (MX ✓): vuoi provare <strong>{suggestedEm}</strong>?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingManualEmail}
+                          onClick={() => handleSaveManualEmail(detailLead.id, suggestedEm)}
+                          style={{
+                            padding: '2px 9px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            background: '#8b5cf6',
+                            color: '#fff',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          + Usa {suggestedEm}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Manual Email Input / Override (auto-syncs to Opportunità / Pipeline!) */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSaveManualEmail(detailLead.id, manualEmailInput);
+                      }}
+                      style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: '2px' }}
+                    >
+                      <input
+                        type="email"
+                        value={manualEmailInput}
+                        onChange={(e) => setManualEmailInput(e.target.value)}
+                        placeholder="Inserisci o modifica email manualmente (es. info@azienda.it)…"
+                        style={{
+                          flex: '1 1 220px',
+                          padding: '0.38rem 0.65rem',
+                          borderRadius: '6px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-primary)',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.77rem'
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingManualEmail}
+                        style={{
+                          padding: '0.38rem 0.8rem',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: '#0ea5e9',
+                          color: '#fff',
+                          fontWeight: 700,
+                          fontSize: '0.75rem',
+                          cursor: savingManualEmail ? 'wait' : 'pointer'
+                        }}
+                      >
+                        {savingManualEmail ? 'Salvataggio…' : '💾 Salva Email'}
+                      </button>
+                    </form>
+
+                    <div>📞 Telefono: <strong style={{ color: 'var(--text-primary)' }}>{[detailLead.phone, ...(detailLead.audit?.contacts?.phones || [])].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'Nessuno rilevato'}</strong></div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                      {Object.entries(detailLead.audit?.contacts?.socials || {}).length === 0 ? (
+                        <span>Social: Nessun link social rilevato nel sito</span>
+                      ) : (
+                        Object.entries(detailLead.audit.contacts.socials).map(([plat, href]) => (
+                          <a key={plat} href={href} target="_blank" rel="noopener noreferrer" style={{ padding: '2px 8px', borderRadius: '6px', background: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', fontSize: '0.74rem', textDecoration: 'none', textTransform: 'capitalize' }}>
+                            {plat} ↗
+                          </a>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* WHOIS & Hosting (Level 2) */}

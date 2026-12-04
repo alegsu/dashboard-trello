@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>✉️ v2.67.0 — Motore Avanzato Recupero Email LWA (Multi-Pagina, Iubenda, Cloudflare &amp; Sync Pipeline)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🕵️ <strong>Scansione Automatica Multi-Pagina &amp; Iubenda:</strong> Durante ogni analisi LWA, il motore non si ferma più alla Homepage ma esplora in parallelo <strong>Contatti</strong>, <strong>Privacy Policy</strong>, <strong>Chi siamo</strong> e le policy <strong>Iubenda</strong> (anche tramite <code>cookiePolicyId</code> incorporato), decodificando automaticamente email protette da <strong>Cloudflare (<code>data-cfemail</code>)</strong>, entità HTML (<code>antispambot</code>), <strong>JSON-LD</strong> e pattern anti-spam <code>[at]</code>.</li>
+                  <li>🎯 <strong>Ranking Intelligente &amp; Separazione PEC:</strong> Le email sul dominio reale dell&apos;attività vengono sempre messe al primo posto (scartando eventuali crediti web agency del footer), mentre gli indirizzi <strong>PEC</strong> vengono separati e segnalati chiaramente con badge <code>📮 PEC</code>.</li>
+                  <li>🔍 <strong>Pulsante Massivo &quot;Recupera Email&quot; + Filtro Email + KPI:</strong> Nuovo contatore <strong>✉️ Con Email</strong>, filtro rapido <em>Solo con Email / Senza Email</em> e pulsante <strong>🔍 Recupera Email</strong> per lanciare la scansione approfondita (incluse Sitemap XML, Linktree e verifica <strong>DNS MX</strong> con suggerimento 1-click <code>info@dominio.it</code>) anche sulle ricerche già fatte!</li>
+                  <li>💾 <strong>Modifica Manuale Email &amp; Sync Automatico in Pipeline:</strong> Nel cassetto dettaglio puoi salvare o correggere l&apos;email al volo (o cercarla su Google in 1 click) e GestionAle la sincronizza subito anche nella scheda <strong>Opportunità / Pipeline</strong> collegata.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>📍 v2.66.3 — Fix Ricerca LWA per CAP: Eliminati i Falsi Risultati su Roma (00xxx)</h4>
                 <ul style={noteUlStyle}>
                   <li>🎯 <strong>Geocodifica Automatica CAP/Città + Bounding Box Geografico Rigido:</strong> Prima di cercare le attività su Google Places, LWA risolve ora le coordinate reali e il comune/provincia del CAP (es. <code>31031 → Caerano di San Marco TV</code>) e applica un <code>locationRestriction</code> rigido sull&apos;area cercata, impedendo a Google di riempire i risultati con il centro Italia (Roma <code>00xxx</code>).</li>

@@ -56,14 +56,91 @@ const CMP_SIGNATURES = {
 
 const IGNORED_EMAIL_DOMAINS = [
   'example.com',
+  'example.it',
+  'domain.com',
+  'dominio.it',
   'sentry.io',
   'wixpress.com',
+  'wix.com',
   'w3.org',
   'schema.org',
   'googleapis.com',
-  'googleusercontent.com'
+  'googleusercontent.com',
+  'iubenda.com',
+  'cookiebot.com',
+  'complianz.io',
+  'cookieyes.com',
+  'onetrust.com',
+  'privacylab.it',
+  'shinystat.com',
+  'gravatar.com',
+  'wordpress.org',
+  'wordpress.com',
+  'elementor.com',
+  'cloudflare.com',
+  'jquery.com',
+  'fontawesome.com',
+  'google.com',
+  'facebook.com',
+  'instagram.com',
+  'twitter.com',
+  'linkedin.com',
+  'youtube.com',
+  'whatsapp.com',
+  'linktr.ee',
+  'shopify.com',
+  'squarespace.com',
+  'webflow.com',
+  'jimdo.com',
+  'aruba.it',
+  'register.it',
+  'siteground.com'
 ];
-const IGNORED_EMAIL_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.css', '.js'];
+const IGNORED_EMAIL_LOCAL_PREFIXES = [
+  'noreply',
+  'no-reply',
+  'no_reply',
+  'donotreply',
+  'do-not-reply',
+  'mailer-daemon',
+  'postmaster',
+  'hostmaster',
+  'abuse',
+  'webmaster@wix',
+  'your@',
+  'nome@',
+  'name@',
+  'email@'
+];
+const IGNORED_EMAIL_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.css', '.js', '.woff', '.woff2', '.ttf', '.eot', '.pdf', '.mp4'];
+const FREE_EMAIL_PROVIDERS = [
+  'gmail.com',
+  'googlemail.com',
+  'libero.it',
+  'virgilio.it',
+  'alice.it',
+  'tiscali.it',
+  'hotmail.it',
+  'hotmail.com',
+  'outlook.it',
+  'outlook.com',
+  'live.it',
+  'live.com',
+  'yahoo.it',
+  'yahoo.com',
+  'tin.it',
+  'tim.it',
+  'fastwebnet.it',
+  'icloud.com',
+  'me.com',
+  'email.it',
+  'inwind.it',
+  'iol.it',
+  'katamail.com',
+  'proton.me',
+  'protonmail.com'
+];
+const PEC_EMAIL_RE = /(?:^pec@|^postacert@|^postacertificata@|@(?:[a-z0-9.\-]*\.)?(?:pec|legalmail|postecert|postacertificata|arubapec|registerpec|twtcert|cert|sicurezzapostale|telecompost|namirialcert|actaliscertymail|gigapec|interfreepec|pecmail|mypec)\.[a-z]{2,}|@pec\.[a-z0-9.\-]+\.[a-z]{2,})/i;
 
 const SOCIAL_DOMAINS = {
   facebook: ['facebook.com', 'fb.com'],
@@ -827,32 +904,358 @@ function analyzeAggiornamento({ finalUrl, html, headers, pageText, footerText, s
   };
 }
 
-// 5. CONTACTS & SOCIALS
-function extractContacts({ anchors, pageText }) {
-  const emails = [];
-  const seenEmails = new Set();
+// 5. CONTACTS, SOCIALS & DEEP EMAIL HARVESTER
+function decodeHtmlEntities(str = '') {
+  return String(str || '')
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex) => {
+      const n = parseInt(hex, 16);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+    })
+    .replace(/&#(\d{1,7});/g, (_, dec) => {
+      const n = parseInt(dec, 10);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+    })
+    .replace(/&commat;/gi, '@')
+    .replace(/&period;/gi, '.')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&');
+}
+
+function decodeCfEmail(hexStr = '') {
+  const clean = String(hexStr || '').trim();
+  if (!/^[0-9a-f]{4,}$/i.test(clean) || clean.length % 2 !== 0) return '';
+  try {
+    const key = parseInt(clean.slice(0, 2), 16);
+    let out = '';
+    for (let i = 2; i < clean.length; i += 2) {
+      out += String.fromCharCode(parseInt(clean.slice(i, i + 2), 16) ^ key);
+    }
+    return out;
+  } catch {
+    return '';
+  }
+}
+
+export function isPecEmail(email) {
+  return PEC_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+}
+
+function sanitizeEmailCandidate(raw) {
+  let clean = decodeHtmlEntities(String(raw || ''))
+    .trim()
+    .toLowerCase();
+  try {
+    if (clean.includes('%')) clean = decodeURIComponent(clean).trim().toLowerCase();
+  } catch {}
+  clean = clean
+    .replace(/^mailto:/i, '')
+    .split(/[?#\s]/)[0]
+    .replace(/^[\s"'<>(\[{,;:.]+|[\s"'<>)\]},;:.]+$/g, '');
+
+  if (!clean || clean.length < 6 || clean.length > 120 || !clean.includes('@')) return '';
+  const parts = clean.split('@');
+  if (parts.length !== 2) return '';
+  const [local, domain] = parts;
+  if (!local || !domain || !domain.includes('.') || domain.startsWith('.') || domain.endsWith('.')) return '';
+  if (!/^[a-z0-9._%+\-]+$/.test(local) || !/^[a-z0-9.\-]+\.[a-z]{2,12}$/.test(domain)) return '';
+  if (IGNORED_EMAIL_EXTS.some(ext => clean.endsWith(ext))) return '';
+  if (/\d+x\d+/.test(local) || /@\d+x\./.test(clean)) return '';
+  if (IGNORED_EMAIL_LOCAL_PREFIXES.some(pref => (pref.includes('@') ? clean.startsWith(pref) : local === pref || local.startsWith(`${pref}.`) || local.startsWith(`${pref}-`)))) {
+    return '';
+  }
+  if (IGNORED_EMAIL_DOMAINS.some(bad => domain === bad || domain.endsWith(`.${bad}`))) return '';
+  return clean;
+}
+
+function detectFooterCreditDomains(html = '', siteBaseDomain = '') {
+  const creditDomains = new Set();
+  const re = /(?:credits?|realizzato\s+da|web\s*agency|sviluppato\s+da|powered\s+by|design\s+by|sito\s+web\s+by)[\s\S]{0,180}?href=["'](https?:\/\/[^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html || '')) !== null) {
+    const dom = extractRegistrableDomain(m[1]);
+    if (dom && dom !== siteBaseDomain) creditDomains.add(dom);
+  }
+  return creditDomains;
+}
+
+function extractEmailsFromRawHtml(html = '') {
+  if (!html) return [];
+  const found = [];
+  const seen = new Set();
+  const push = (raw) => {
+    const clean = sanitizeEmailCandidate(raw);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      found.push(clean);
+    }
+  };
+
+  // 1. Cloudflare email obfuscation (data-cfemail & /cdn-cgi/l/email-protection#HEX)
+  const cfRe1 = /data-cfemail=["']([0-9a-f]{4,})["']/gi;
+  let m;
+  while ((m = cfRe1.exec(html)) !== null) {
+    push(decodeCfEmail(m[1]));
+  }
+  const cfRe2 = /\/cdn-cgi\/l\/email-protection#([0-9a-f]{4,})/gi;
+  while ((m = cfRe2.exec(html)) !== null) {
+    push(decodeCfEmail(m[1]));
+  }
+
+  // 2. JSON-LD structured data (<script type="application/ld+json">)
+  const ldRe = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  while ((m = ldRe.exec(html)) !== null) {
+    const block = m[1] || '';
+    const emailFieldRe = /"email"\s*:\s*"([^"]+)"/gi;
+    let em;
+    while ((em = emailFieldRe.exec(block)) !== null) {
+      push(em[1]);
+    }
+  }
+
+  // 3. Decodifica HTML entities (cattura anche WordPress antispambot()!)
+  const decoded = decodeHtmlEntities(html);
+
+  // 4. Tutti i link mailto: nell'HTML decodificato
+  const mailtoRe = /mailto:([^"'\s<>?&]+)/gi;
+  while ((m = mailtoRe.exec(decoded)) !== null) {
+    push(m[1]);
+  }
+
+  // 5. Testo visibile pulito (sostituisce i tag con SPAZIO per evitare fusioni tipo "TV0423info@sito.itPranzo"!)
+  const spacedText = decoded
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  EMAIL_RE.lastIndex = 0;
+  while ((m = EMAIL_RE.exec(spacedText)) !== null) {
+    push(m[0]);
+  }
+
+  // 6. Pattern anti-spam testuali comuni: "info [at] dominio.it", "info (chiocciola) dominio.it"
+  const obfRe = /([a-zA-Z0-9._%+\-]{1,40})\s*(?:\[at\]|\(at\)|\[chiocciola\]|\(chiocciola\)|\s+at\s+)\s*([a-zA-Z0-9.\-]{2,50})\s*(?:\.|\[dot\]|\(dot\)|\[punto\])\s*([a-zA-Z]{2,8})/gi;
+  while ((m = obfRe.exec(spacedText)) !== null) {
+    push(`${m[1]}@${m[2]}.${m[3]}`);
+  }
+
+  return found;
+}
+
+function rankAndSplitEmails(entries = [], { siteBaseDomain = '', creditDomains = new Set() } = {}) {
+  // entries: [{ email, source }]
+  const byEmail = new Map();
+  for (const item of entries) {
+    const clean = sanitizeEmailCandidate(item.email);
+    if (!clean) continue;
+    if (!byEmail.has(clean)) {
+      byEmail.set(clean, { email: clean, source: item.source || 'Sito' });
+    }
+  }
+
+  const scoreEmail = (email) => {
+    const [local, domain] = email.split('@');
+    let score = 0;
+    const isOwnDomain = siteBaseDomain && (domain === siteBaseDomain || domain.endsWith(`.${siteBaseDomain}`));
+    const isFree = FREE_EMAIL_PROVIDERS.includes(domain);
+    const isCredit = creditDomains.has(domain) || Array.from(creditDomains).some(cd => domain.endsWith(`.${cd}`));
+
+    if (isOwnDomain) score += 100;
+    else if (isFree) score += 60;
+    else if (!isCredit) score += 35;
+    else score -= 80;
+
+    if (/^(info|contatti|contact|ciao|hello|prenotazioni|booking|ordini|amministrazione|segreteria|commerciale|vendite|ufficio|direzione|reception|staff)$/.test(local)) {
+      score += 20;
+    }
+    if (/^(privacy|dpo|gdpr|legal|cookie|ufficiolegale)$/.test(local)) {
+      score -= 18;
+    }
+    return score;
+  };
+
+  const standard = [];
+  const pec = [];
+  for (const entry of byEmail.values()) {
+    if (isPecEmail(entry.email)) pec.push(entry);
+    else standard.push(entry);
+  }
+
+  standard.sort((a, b) => scoreEmail(b.email) - scoreEmail(a.email));
+  // Se abbiamo almeno una mail non-agency, scarta eventuali email dell'agenzia web nei crediti del footer
+  const nonCredit = standard.filter(e => {
+    const dom = e.email.split('@')[1] || '';
+    return !creditDomains.has(dom);
+  });
+  const finalStandard = nonCredit.length > 0 ? nonCredit : standard;
+
+  const emailSources = {};
+  for (const e of [...finalStandard, ...pec]) {
+    emailSources[e.email] = e.source;
+  }
+
+  return {
+    emails: finalStandard.map(e => e.email).slice(0, 6),
+    pecEmails: pec.map(e => e.email).slice(0, 4),
+    emailSources
+  };
+}
+
+function classifySubpageLabel(url = '', anchorText = '') {
+  const hay = `${url} ${anchorText}`.toLowerCase();
+  if (hay.includes('iubenda.com')) return 'Iubenda';
+  if (/contatt|contact|scrivici|dove-siamo|prenot|booking/.test(hay)) return 'Contatti';
+  if (/privacy|gdpr|informativa|cookie|legal|note-legali|termini/.test(hay)) return 'Privacy Policy';
+  if (/chi-siamo|about|azienda|storia|locale|studio/.test(hay)) return 'Chi siamo';
+  return 'Sottopagina';
+}
+
+function collectCandidateContactUrls({ finalUrl, html, anchors = [], maxPages = 5 }) {
+  let origin = '';
+  let baseDomain = '';
+  let langPrefix = '';
+  try {
+    const u = new URL(finalUrl);
+    origin = u.origin;
+    baseDomain = extractRegistrableDomain(u.hostname);
+    const lp = u.pathname.match(/^\/([a-z]{2}(?:_[a-z]{2})?)\//i);
+    if (lp) langPrefix = `/${lp[1]}`;
+  } catch {
+    return [];
+  }
+
+  const candidates = [];
+  const seenUrls = new Set([finalUrl.replace(/\/+$/, '')]);
+  const addCandidate = (rawUrl, priority, label) => {
+    if (!rawUrl || rawUrl.startsWith('#') || rawUrl.startsWith('mailto:') || rawUrl.startsWith('tel:') || rawUrl.startsWith('javascript:')) return;
+    try {
+      const abs = new URL(rawUrl, finalUrl);
+      if (!['http:', 'https:'].includes(abs.protocol)) return;
+      if (/\.(jpg|jpeg|png|gif|svg|webp|pdf|zip|css|js|mp4|xml)$/i.test(abs.pathname)) return;
+      abs.hash = '';
+      const norm = abs.toString().replace(/\/+$/, '');
+      if (seenUrls.has(norm)) return;
+
+      const dom = extractRegistrableDomain(abs.hostname);
+      const isIubenda = dom === 'iubenda.com' && /\/privacy-policy\/\d+/.test(abs.pathname);
+      const isSameSite = dom === baseDomain;
+      if (!isSameSite && !isIubenda) return;
+
+      seenUrls.add(norm);
+      candidates.push({ url: abs.toString(), priority, label: label || classifySubpageLabel(abs.toString()) });
+    } catch {}
+  };
+
+  // 1. Link <a> trovati in homepage
+  for (const { href, text } of anchors) {
+    const hay = `${href} ${text}`.toLowerCase();
+    if (/iubenda\.com\/privacy-policy\/\d+/.test(hay)) {
+      addCandidate(href, 100, 'Iubenda');
+    } else if (/contatt|contact|scrivici|dove[\-_ ]?siamo|prenot/.test(hay)) {
+      addCandidate(href, 95, 'Contatti');
+    } else if (/privacy|informativa|note[\-_ ]?legali|legal|gdpr/.test(hay)) {
+      addCandidate(href, 85, 'Privacy Policy');
+    } else if (/cookie/.test(hay)) {
+      addCandidate(href, 75, 'Privacy Policy');
+    } else if (/chi[\-_ ]?siamo|about|azienda|storia|info/.test(hay)) {
+      addCandidate(href, 65, 'Chi siamo');
+    }
+  }
+
+  // 2. ID Iubenda incorporati in JS (es. "cookiePolicyId": 69456280) anche se non c'è un <a> visibile
+  const iubIdRe = /(?:iubenda\.com\/privacy-policy\/|cookiePolicyId["']?\s*[:=]\s*["']?)(\d{6,10})/gi;
+  let im;
+  while ((im = iubIdRe.exec(html || '')) !== null) {
+    addCandidate(`https://www.iubenda.com/privacy-policy/${im[1]}`, 92, 'Iubenda');
+  }
+
+  // 3. Fallback su percorsi italiani standard se la homepage ha pochi link (es. menu JS / one-page)
+  const fallbackPaths = [
+    { path: `${langPrefix}/contatti/`, prio: 50, label: 'Contatti' },
+    { path: `${langPrefix}/privacy-policy/`, prio: 45, label: 'Privacy Policy' },
+    { path: `${langPrefix}/privacy/`, prio: 40, label: 'Privacy Policy' },
+    { path: `${langPrefix}/contact/`, prio: 35, label: 'Contatti' },
+    { path: `${langPrefix}/chi-siamo/`, prio: 30, label: 'Chi siamo' }
+  ];
+  if (candidates.length < 3) {
+    for (const fb of fallbackPaths) {
+      addCandidate(`${origin}${fb.path}`, fb.prio, fb.label);
+    }
+  }
+
+  return candidates.sort((a, b) => b.priority - a.priority).slice(0, maxPages);
+}
+
+async function fetchSubpageHtmlFast(url, timeoutMs = 4500) {
+  for (const hdrs of [CLEAN_HEADERS, BROWSER_HEADERS]) {
+    try {
+      const resp = await fetchWithTimeout(url, { headers: hdrs, redirect: 'follow' }, timeoutMs);
+      if (resp.status >= 200 && resp.status < 400) {
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct && !ct.includes('html') && !ct.includes('text') && !ct.includes('xml')) return '';
+        const text = await resp.text();
+        if (text && text.length > 40) return text;
+      }
+      if (![403, 406, 429].includes(resp.status)) break;
+    } catch {}
+  }
+  return '';
+}
+
+async function discoverContactUrlsFromSitemap(origin) {
+  const found = [];
+  for (const path of ['/sitemap_index.xml', '/page-sitemap.xml', '/sitemap.xml']) {
+    try {
+      const resp = await fetchWithTimeout(`${origin}${path}`, { headers: CLEAN_HEADERS, redirect: 'follow' }, 3500);
+      if (!resp.ok) continue;
+      const xml = await resp.text();
+      const locs = Array.from(xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)).map(m => m[1]);
+      for (const loc of locs) {
+        if (/contatt|contact|privacy|cookie|legal|note-legali|chi-siamo|about|informativa|dove-siamo/i.test(loc) && !loc.endsWith('.xml')) {
+          found.push(loc);
+        }
+      }
+      if (found.length >= 4) break;
+    } catch {}
+  }
+  return Array.from(new Set(found)).slice(0, 4);
+}
+
+export async function checkDomainMx(urlOrDomain) {
+  const domain = extractRegistrableDomain(urlOrDomain);
+  if (!domain || IGNORED_EMAIL_DOMAINS.some(d => domain === d || domain.endsWith(`.${d}`))) {
+    return { domain, hasMx: false, mxHosts: [] };
+  }
+  try {
+    const records = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
+    ]);
+    const valid = (records || []).filter(r => r?.exchange && r.exchange !== '.');
+    return {
+      domain,
+      hasMx: valid.length > 0,
+      mxHosts: valid.map(r => r.exchange).slice(0, 3)
+    };
+  } catch {
+    return { domain, hasMx: false, mxHosts: [] };
+  }
+}
+
+function extractContacts({ anchors, pageText, html = '', finalUrl = '' }) {
+  const siteBaseDomain = extractRegistrableDomain(finalUrl);
+  const creditDomains = detectFooterCreditDomains(html, siteBaseDomain);
+  const emailEntries = [];
   const phones = [];
   const seenPhones = new Set();
   const socials = {};
 
-  const addEmail = (raw) => {
-    const clean = String(raw || '').trim().toLowerCase().replace(/[.,;:]+$/, '');
-    if (!clean || !clean.includes('@')) return;
-    if (IGNORED_EMAIL_EXTS.some(ext => clean.endsWith(ext))) return;
-    const domain = clean.split('@')[1] || '';
-    if (IGNORED_EMAIL_DOMAINS.some(bad => domain.includes(bad))) return;
-    if (!seenEmails.has(clean)) {
-      seenEmails.add(clean);
-      emails.push(clean);
-    }
-  };
-
   for (const { href } of anchors) {
     const lower = href.toLowerCase();
     if (lower.startsWith('mailto:')) {
-      addEmail(href.slice(7).split('?')[0]);
+      emailEntries.push({ email: href.slice(7).split('?')[0], source: 'Homepage' });
     } else if (lower.startsWith('tel:')) {
-      const phone = href.slice(4).trim();
+      const phone = decodeURIComponent(href.slice(4)).trim();
       if (phone && !seenPhones.has(phone)) {
         seenPhones.add(phone);
         phones.push(phone);
@@ -871,16 +1274,178 @@ function extractContacts({ anchors, pageText }) {
     }
   }
 
-  EMAIL_RE.lastIndex = 0;
-  let m;
-  while ((m = EMAIL_RE.exec(pageText)) !== null) {
-    addEmail(m[0]);
+  // Estrazione avanzata da HTML grezzo (Cloudflare cfemail, JSON-LD, HTML entities, testo pulito, offuscamento [at])
+  for (const em of extractEmailsFromRawHtml(html || pageText)) {
+    emailEntries.push({ email: em, source: 'Homepage' });
+  }
+
+  const ranked = rankAndSplitEmails(emailEntries, { siteBaseDomain, creditDomains });
+
+  return {
+    emails: ranked.emails,
+    pecEmails: ranked.pecEmails,
+    emailSources: ranked.emailSources,
+    phones: phones.slice(0, 4),
+    socials
+  };
+}
+
+/**
+ * Motore approfondito di recupero email per un sito aziendale:
+ * 1) Homepage (Cloudflare cfemail + JSON-LD + HTML entities + mailto + testo)
+ * 2) Sottopagine chiave (Contatti, Privacy Policy, Iubenda, Chi siamo) in parallelo
+ * 3) In modalità deep: Sitemap XML + Linktree bio-follower + verifica DNS MX per suggerimento info@dominio
+ */
+export async function harvestEmailsForWebsite({
+  url,
+  html = '',
+  anchors = null,
+  finalUrl = '',
+  deep = false
+}) {
+  const targetUrl = normalizeUrl(url);
+  if (!targetUrl) {
+    return { emails: [], pecEmails: [], emailSources: {}, pagesChecked: [], mxValid: false, suggestedEmail: '' };
+  }
+
+  let effectiveHtml = html;
+  let effectiveFinalUrl = finalUrl || targetUrl;
+  let effectiveAnchors = anchors;
+
+  // Caso speciale: Linktree / Bio page → prova comunque a leggere la pagina e seguire eventuale link al sito reale
+  const socialPlat = detectSocialPlatform(targetUrl);
+  if (socialPlat && socialPlat !== 'linktree') {
+    return { emails: [], pecEmails: [], emailSources: {}, pagesChecked: [], mxValid: false, suggestedEmail: '' };
+  }
+
+  if (!effectiveHtml) {
+    const fetched = await resilientFetchHtml(targetUrl);
+    if (!fetched.ok || !fetched.html) {
+      // Anche se il sito non risponde, controlla se il dominio ha MX attivi per suggerire info@dominio
+      if (deep && !socialPlat) {
+        const mx = await checkDomainMx(targetUrl);
+        return {
+          emails: [],
+          pecEmails: [],
+          emailSources: {},
+          pagesChecked: [],
+          mxValid: mx.hasMx,
+          suggestedEmail: mx.hasMx && mx.domain ? `info@${mx.domain}` : ''
+        };
+      }
+      return { emails: [], pecEmails: [], emailSources: {}, pagesChecked: [], mxValid: false, suggestedEmail: '' };
+    }
+    effectiveHtml = fetched.html;
+    effectiveFinalUrl = fetched.finalUrl || targetUrl;
+  }
+
+  if (!effectiveAnchors) {
+    effectiveAnchors = extractAnchorTags(effectiveHtml);
+  }
+
+  const siteBaseDomain = extractRegistrableDomain(effectiveFinalUrl);
+  const creditDomains = detectFooterCreditDomains(effectiveHtml, siteBaseDomain);
+  const entries = [];
+  const pagesChecked = [effectiveFinalUrl];
+
+  for (const em of extractEmailsFromRawHtml(effectiveHtml)) {
+    entries.push({ email: em, source: socialPlat === 'linktree' ? 'Linktree' : 'Homepage' });
+  }
+
+  // Se è Linktree e non abbiamo trovato mail, controlla se linka a un sito proprietario esterno
+  if (socialPlat === 'linktree' && entries.length === 0) {
+    const externalSite = effectiveAnchors.find(a => {
+      if (!a.href.startsWith('http')) return false;
+      const dom = extractRegistrableDomain(a.href);
+      return dom && !IGNORED_EMAIL_DOMAINS.some(bad => dom === bad || dom.endsWith(`.${bad}`)) && !detectSocialPlatform(a.href) && !/google\.|g\.page|g\.co|drive\.google|maps\.app|tripadvisor|thefork|deliveroo|justeat|glovo/i.test(a.href);
+    });
+    if (externalSite) {
+      const subHtml = await fetchSubpageHtmlFast(externalSite.href, 4500);
+      if (subHtml) {
+        pagesChecked.push(externalSite.href);
+        for (const em of extractEmailsFromRawHtml(subHtml)) {
+          entries.push({ email: em, source: 'Sito da Linktree' });
+        }
+      }
+    }
+  }
+
+  const initialRanked = rankAndSplitEmails(entries, { siteBaseDomain, creditDomains });
+  // Se in homepage non abbiamo trovato nessuna email standard (o siamo in modalità deep), scansiona le sottopagine chiave!
+  const shouldCrawlSubpages = !socialPlat && (initialRanked.emails.length === 0 || deep);
+
+  if (shouldCrawlSubpages) {
+    const maxPages = deep ? 7 : 4;
+    let candidates = collectCandidateContactUrls({
+      finalUrl: effectiveFinalUrl,
+      html: effectiveHtml,
+      anchors: effectiveAnchors,
+      maxPages
+    });
+
+    if (deep && candidates.length < maxPages) {
+      try {
+        const origin = new URL(effectiveFinalUrl).origin;
+        const sitemapUrls = await discoverContactUrlsFromSitemap(origin);
+        const existingSet = new Set(candidates.map(c => c.url.replace(/\/+$/, '')));
+        for (const su of sitemapUrls) {
+          const norm = su.replace(/\/+$/, '');
+          if (!existingSet.has(norm)) {
+            existingSet.add(norm);
+            candidates.push({ url: su, priority: 70, label: classifySubpageLabel(su) });
+          }
+        }
+        candidates = candidates.slice(0, maxPages);
+      } catch {}
+    }
+
+    const subResults = await Promise.all(
+      candidates.map(async (cand) => {
+        const subHtml = await fetchSubpageHtmlFast(cand.url, deep ? 5500 : 4000);
+        if (!subHtml) return { cand, emails: [] };
+        // Anche dentro /privacy-policy potrebbe esserci un embed Iubenda!
+        const subEmails = extractEmailsFromRawHtml(subHtml);
+        if (subEmails.length === 0 && !cand.url.includes('iubenda.com')) {
+          const iubMatch = subHtml.match(/(?:iubenda\.com\/privacy-policy\/|cookiePolicyId["']?\s*[:=]\s*["']?)(\d{6,10})/i);
+          if (iubMatch) {
+            const iubHtml = await fetchSubpageHtmlFast(`https://www.iubenda.com/privacy-policy/${iubMatch[1]}`, 4000);
+            if (iubHtml) {
+              return { cand: { ...cand, label: 'Iubenda' }, emails: extractEmailsFromRawHtml(iubHtml) };
+            }
+          }
+        }
+        return { cand, emails: subEmails };
+      })
+    );
+
+    for (const sr of subResults) {
+      pagesChecked.push(sr.cand.url);
+      for (const em of sr.emails) {
+        entries.push({ email: em, source: sr.cand.label });
+      }
+    }
+  }
+
+  const finalRanked = rankAndSplitEmails(entries, { siteBaseDomain, creditDomains });
+
+  // Se non abbiamo trovato alcuna email ma siamo in modalità deep su un sito proprietario, controlla DNS MX per suggerimento 1-click
+  let mxValid = false;
+  let suggestedEmail = '';
+  if (deep && finalRanked.emails.length === 0 && !socialPlat && siteBaseDomain) {
+    const mx = await checkDomainMx(siteBaseDomain);
+    mxValid = mx.hasMx;
+    if (mx.hasMx && mx.domain) {
+      suggestedEmail = `info@${mx.domain}`;
+    }
   }
 
   return {
-    emails: emails.slice(0, 6),
-    phones: phones.slice(0, 4),
-    socials
+    emails: finalRanked.emails,
+    pecEmails: finalRanked.pecEmails,
+    emailSources: finalRanked.emailSources,
+    pagesChecked: pagesChecked.slice(0, 10),
+    mxValid,
+    suggestedEmail
   };
 }
 
@@ -1300,6 +1865,14 @@ export async function auditWebsite(url, { includeWhois = false } = {}) {
     audit.opportunity_score = 100;
     audit.opportunity_label = 'Alta (Solo pagina social)';
     audit.contacts.socials = { [socialPlat]: targetUrl };
+    if (socialPlat === 'linktree') {
+      const bioHarvest = await harvestEmailsForWebsite({ url: targetUrl, deep: false }).catch(() => null);
+      if (bioHarvest?.emails?.length) {
+        audit.contacts.emails = bioHarvest.emails;
+        audit.contacts.pecEmails = bioHarvest.pecEmails || [];
+        audit.contacts.emailSources = bioHarvest.emailSources || {};
+      }
+    }
     audit.normativa = { grade: 'rosso', score: 0, summary: 'Sito assente (solo social)', details: {}, issues: ['Nessun sito web proprietario'] };
     audit.cms = { grade: 'nd', score: 0, summary: 'Solo social', details: { detected_cms: 'Nessun sito' }, issues: [] };
     audit.responsive = { grade: 'rosso', score: 0, summary: 'Sito assente (solo social)', details: {}, issues: ['Nessun sito web proprietario'] };
@@ -1349,10 +1922,11 @@ export async function auditWebsite(url, { includeWhois = false } = {}) {
     isHttps = parsed.protocol === 'https:';
   } catch {}
 
-  const [sslInfo, sitemapYear, whoisData] = await Promise.all([
+  const [sslInfo, sitemapYear, whoisData, harvestedEmails] = await Promise.all([
     isHttps && hostname ? checkSslExpiry(hostname) : Promise.resolve({}),
     fetchSitemapLatestYear(finalUrl),
-    includeWhois ? analyzeWhoisHosting(finalUrl, headers).catch(() => ({})) : Promise.resolve({})
+    includeWhois ? analyzeWhoisHosting(finalUrl, headers).catch(() => ({})) : Promise.resolve({}),
+    harvestEmailsForWebsite({ url: finalUrl, html, anchors, finalUrl, deep: false }).catch(() => null)
   ]);
 
   audit.normativa = analyzeNormativa({
@@ -1374,7 +1948,15 @@ export async function auditWebsite(url, { includeWhois = false } = {}) {
     sitemapYear,
     sslInfo
   });
-  audit.contacts = extractContacts({ anchors, pageText });
+  const baseContacts = extractContacts({ anchors, pageText, html, finalUrl });
+  audit.contacts = {
+    ...baseContacts,
+    emails: harvestedEmails?.emails?.length ? harvestedEmails.emails : baseContacts.emails,
+    pecEmails: harvestedEmails?.pecEmails?.length ? harvestedEmails.pecEmails : (baseContacts.pecEmails || []),
+    emailSources: harvestedEmails?.emailSources && Object.keys(harvestedEmails.emailSources).length
+      ? harvestedEmails.emailSources
+      : (baseContacts.emailSources || {})
+  };
   audit.whois = whoisData || {};
 
   Object.assign(audit, computeOpportunity(audit));

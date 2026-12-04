@@ -4,14 +4,21 @@ import { computeGlobalOpportunityScore } from '@/utils/lwaAnalyzer';
 
 export const dynamic = 'force-dynamic';
 
-// PUT /api/lwa/leads/[id] - Aggiorna la valutazione estetica/design e ricalcola il punteggio globale
+// PUT /api/lwa/leads/[id] - Aggiorna designRating e/o email manuale, sincronizzando con l'Opportunità collegata
 export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { designRating } = body;
+    const { designRating, email } = body;
 
-    if (!['NONE', 'MODERNO', 'DATATO', 'BRUTTO'].includes(designRating)) {
+    const hasDesignUpdate = designRating !== undefined;
+    const hasEmailUpdate = email !== undefined;
+
+    if (!hasDesignUpdate && !hasEmailUpdate) {
+      return NextResponse.json({ error: 'Nessun campo da aggiornare' }, { status: 400 });
+    }
+
+    if (hasDesignUpdate && !['NONE', 'MODERNO', 'DATATO', 'BRUTTO'].includes(designRating)) {
       return NextResponse.json({ error: 'Valutazione design non valida' }, { status: 400 });
     }
 
@@ -23,6 +30,7 @@ export async function PUT(request, { params }) {
     let audit = {};
     try { audit = existing.auditJson ? JSON.parse(existing.auditJson) : {}; } catch {}
 
+    const nextDesign = hasDesignUpdate ? designRating : (existing.designRating || 'NONE');
     const techHealth =
       existing.technicalScore > 0
         ? existing.technicalScore
@@ -30,22 +38,57 @@ export async function PUT(request, { params }) {
 
     const computed = computeGlobalOpportunityScore({
       technicalScore: techHealth,
-      designRating,
+      designRating: nextDesign,
       reachable: Boolean(existing.reachable),
       hasWebsite: Boolean(existing.website)
     });
 
+    const leadUpdateData = {};
+    if (hasDesignUpdate) {
+      leadUpdateData.designRating = nextDesign;
+      leadUpdateData.technicalScore = techHealth;
+      leadUpdateData.opportunityScore = computed.opportunityScore;
+      leadUpdateData.opportunityLabel = computed.opportunityLabel;
+    }
+
+    let cleanedManualEmail = null;
+    if (hasEmailUpdate) {
+      const rawEmail = String(email || '').trim().toLowerCase();
+      if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        return NextResponse.json({ error: 'Formato email non valido' }, { status: 400 });
+      }
+      cleanedManualEmail = rawEmail;
+      const prevContacts = audit.contacts || { emails: [], phones: [], socials: {} };
+      const prevEmails = Array.isArray(prevContacts.emails) ? prevContacts.emails : [];
+      const prevSources = { ...(prevContacts.emailSources || {}) };
+
+      let nextEmails;
+      if (rawEmail) {
+        nextEmails = [rawEmail, ...prevEmails.filter(e => e.toLowerCase() !== rawEmail)].slice(0, 8);
+        prevSources[rawEmail] = 'Manuale';
+      } else {
+        // Rimozione della prima email (o pulizia)
+        nextEmails = prevEmails.slice(1);
+      }
+
+      audit = {
+        ...audit,
+        contacts: {
+          ...prevContacts,
+          emails: nextEmails,
+          emailSources: prevSources,
+          suggestedEmail: rawEmail ? '' : (prevContacts.suggestedEmail || '')
+        }
+      };
+      leadUpdateData.auditJson = JSON.stringify(audit);
+    }
+
     const updated = await prisma.lwaLead.update({
       where: { id },
-      data: {
-        designRating,
-        technicalScore: techHealth,
-        opportunityScore: computed.opportunityScore,
-        opportunityLabel: computed.opportunityLabel
-      }
+      data: leadUpdateData
     });
 
-    // Se già collegata a un'Opportunità nel Radar, aggiorna anche designRating, punteggio, priorità e flag DESIGN_BRUTTO!
+    // Se già collegata a un'Opportunità nel Radar, sincronizza designRating e/o email!
     let syncedOpportunity = null;
     if (existing.opportunityId) {
       const opp = await prisma.opportunity.findUnique({ where: { id: existing.opportunityId } });
@@ -55,31 +98,37 @@ export async function PUT(request, { params }) {
         try { flags = JSON.parse(opp.flags || '[]'); } catch {}
         try { services = JSON.parse(opp.services || '[]'); } catch {}
 
-        if (designRating === 'BRUTTO' || designRating === 'DATATO') {
-          if (!flags.includes('DESIGN_BRUTTO')) flags.push('DESIGN_BRUTTO');
-          if (!services.includes('Sito Web / Restyling')) services.push('Sito Web / Restyling');
-        } else {
-          flags = flags.filter(f => f !== 'DESIGN_BRUTTO');
+        const oppUpdateData = {};
+        if (hasDesignUpdate) {
+          if (nextDesign === 'BRUTTO' || nextDesign === 'DATATO') {
+            if (!flags.includes('DESIGN_BRUTTO')) flags.push('DESIGN_BRUTTO');
+            if (!services.includes('Sito Web / Restyling')) services.push('Sito Web / Restyling');
+          } else {
+            flags = flags.filter(f => f !== 'DESIGN_BRUTTO');
+          }
+          const newPriority =
+            computed.opportunityScore >= 55 ? 'ALTA' : computed.opportunityScore >= 30 ? 'MEDIA' : 'BASSA';
+          oppUpdateData.designRating = nextDesign;
+          oppUpdateData.technicalScore = techHealth;
+          oppUpdateData.opportunityScore = computed.opportunityScore;
+          oppUpdateData.priority = newPriority;
+          oppUpdateData.flags = JSON.stringify(flags);
+          oppUpdateData.services = JSON.stringify(services);
+        }
+        if (hasEmailUpdate && cleanedManualEmail !== null) {
+          oppUpdateData.email = cleanedManualEmail || null;
         }
 
-        const newPriority =
-          computed.opportunityScore >= 55 ? 'ALTA' : computed.opportunityScore >= 30 ? 'MEDIA' : 'BASSA';
-
-        const savedOpp = await prisma.opportunity.update({
-          where: { id: opp.id },
-          data: {
-            designRating,
-            technicalScore: techHealth,
-            opportunityScore: computed.opportunityScore,
-            priority: newPriority,
-            flags: JSON.stringify(flags),
-            services: JSON.stringify(services)
-          },
-          include: {
-            spottedBy: { select: { id: true, name: true, email: true } }
-          }
-        });
-        syncedOpportunity = { ...savedOpp, flags, services };
+        if (Object.keys(oppUpdateData).length > 0) {
+          const savedOpp = await prisma.opportunity.update({
+            where: { id: opp.id },
+            data: oppUpdateData,
+            include: {
+              spottedBy: { select: { id: true, name: true, email: true } }
+            }
+          });
+          syncedOpportunity = { ...savedOpp, flags, services };
+        }
       }
     }
 
@@ -93,6 +142,6 @@ export async function PUT(request, { params }) {
     });
   } catch (error) {
     console.error('[LWA Lead PUT]', error);
-    return NextResponse.json({ error: error.message || 'Errore aggiornamento design' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Errore aggiornamento lead' }, { status: 500 });
   }
 }

@@ -19,7 +19,22 @@ export async function POST(request) {
 
     const updatedLeads = await Promise.all(
       leads.map(async (lead) => {
+        let prevAudit = {};
+        try { prevAudit = lead.auditJson ? JSON.parse(lead.auditJson) : {}; } catch {}
+        const prevEmails = Array.isArray(prevAudit?.contacts?.emails) ? prevAudit.contacts.emails : [];
+        const prevSources = prevAudit?.contacts?.emailSources || {};
+        const manualEmails = prevEmails.filter(e => prevSources[e] === 'Manuale');
+
         const audit = await auditWebsite(lead.website, { includeWhois: false });
+        if (manualEmails.length > 0) {
+          const mergedEmails = Array.from(new Set([...manualEmails, ...(audit.contacts?.emails || [])])).slice(0, 8);
+          audit.contacts = {
+            ...(audit.contacts || { emails: [], phones: [], socials: {} }),
+            emails: mergedEmails,
+            emailSources: { ...(audit.contacts?.emailSources || {}), ...prevSources }
+          };
+        }
+
         const techHealth = audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0;
         const computed = computeGlobalOpportunityScore({
           technicalScore: techHealth,
@@ -48,6 +63,16 @@ export async function POST(request) {
             auditJson: JSON.stringify(audit)
           }
         });
+
+        // Se già collegata a un'Opportunità senza email, sincronizza la prima email trovata!
+        const firstEmail = audit.contacts?.emails?.[0];
+        if (saved.opportunityId && firstEmail) {
+          const opp = await prisma.opportunity.findUnique({ where: { id: saved.opportunityId } });
+          if (opp && !opp.email) {
+            await prisma.opportunity.update({ where: { id: opp.id }, data: { email: firstEmail } });
+          }
+        }
+
         return {
           ...saved,
           audit,
