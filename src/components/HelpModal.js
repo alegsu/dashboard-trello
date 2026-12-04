@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛠️ v2.66.1 — Fix Destinatario &quot;A&quot; sul Pulsante SÌ + Link Pagina &quot;No&quot; Personalizzabile sul Tuo Sito</h4>
+                <ul style={noteUlStyle}>
+                  <li>✉️ <strong>Fix Campo &quot;A&quot; Precompilato in Gmail/Outlook:</strong> Rimosso l&apos;encoding errato di <code>@</code> (<code>%40</code>) nel link <code>mailto:</code> del pulsante verde <em>✅ SÌ, MI INTERESSA!</em>: ora il campo destinatario <strong>A</strong> compare sempre correttamente compilato con la tua email di risposta!</li>
+                  <li>🔗 <strong>Link Personalizzabile per la Pagina &quot;No, non mi interessa&quot;:</strong> Aggiunto il campo dedicato sia in <em>⚙️ Server Mail</em> (default per lo spazio) sia nel compositore <em>✉️ Componi</em> per puntare a una pagina sul tuo sito (es. <code>https://www.sitoh.it/peccato</code>). Prima del redirect automatico, GestionAle registra comunque il click e inserisce il contatto nella colonna <strong>🚫 No</strong> della Pipeline!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.66.0 — Email Sitoh! SÌ/NO + Landing &quot;99 €/mese&quot; + Pipeline NO &amp; Editor HTML + Risposte IMAP Pulite</h4>
                 <ul style={noteUlStyle}>
                   <li>🧹 <strong>Risposte Email IMAP Leggibili &amp; Pulite (<code>mailparser</code>):</strong> Decodifica completa MIME/UTF-8/emoji e rimozione automatica dei boundary tecnici e del testo citato (&quot;Il giorno… ha scritto:&quot;), così leggi subito solo la risposta reale del cliente!</li>

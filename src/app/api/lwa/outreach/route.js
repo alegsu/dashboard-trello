@@ -100,7 +100,10 @@ export async function POST(request) {
       const issues = Array.isArray(item.issues) ? item.issues : [];
 
       const trackingToken = crypto.randomBytes(12).toString('hex');
-      const noUrl = `${baseUrl}/sitoh-response/${trackingToken}?action=no`;
+      const customNoRedirect = String(item.noRedirectUrl ?? cfg.noRedirectUrl ?? '').trim();
+      const noUrl = `${baseUrl}/api/lwa/outreach/response/${trackingToken}?action=no${
+        customNoRedirect ? `&redirect=${encodeURIComponent(customNoRedirect)}` : ''
+      }`;
 
       let htmlBody;
       if (item.customHtml && String(item.customHtml).trim()) {

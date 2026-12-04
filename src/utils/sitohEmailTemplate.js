@@ -85,7 +85,8 @@ export function buildDefaultSitohIntro(lead) {
 }
 
 export function buildYesMailtoHref({ replyEmail = 'ciao@sitoh.it', businessName = '', website = '' }) {
-  const cleanReply = String(replyEmail || 'ciao@sitoh.it').trim() || 'ciao@sitoh.it';
+  // Mai usare encodeURIComponent sull'indirizzo email dopo mailto:, altrimenti "@" diventa "%40" e Gmail lascia il campo "A" vuoto!
+  const cleanReply = String(replyEmail || 'ciao@sitoh.it').replace(/[\s<>]/g, '').trim() || 'ciao@sitoh.it';
   const domain = cleanDomainDisplay(website);
   const subject = `SÌ, MI INTERESSA! Demo Sitoh! per ${businessName || 'la mia attività'}`;
   const body = [
@@ -95,7 +96,7 @@ export function buildYesMailtoHref({ replyEmail = 'ciao@sitoh.it', businessName 
     '',
     'Potete ricontattarmi rispondendo qui oppure al mio numero: '
   ].join('\n');
-  return `mailto:${encodeURIComponent(cleanReply)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `mailto:${cleanReply}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export function buildSitohHtmlEmail({

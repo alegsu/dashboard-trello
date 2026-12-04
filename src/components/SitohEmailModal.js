@@ -32,6 +32,7 @@ export default function SitohEmailModal({
     fromEmail: '',
     replyTo: '',
     senderPhone: '',
+    noRedirectUrl: '',
     smtpHost: '',
     smtpPort: 465,
     smtpSecure: true,
@@ -58,6 +59,7 @@ export default function SitohEmailModal({
   );
   const [yesCtaText, setYesCtaText] = useState('✅ SÌ, MI INTERESSA! Fammi vedere la demo →');
   const [noCtaText, setNoCtaText] = useState('No, non mi interessa');
+  const [noRedirectUrl, setNoRedirectUrl] = useState('');
   const [ctaUrl, setCtaUrl] = useState('https://www.sitoh.it');
   const [showPricing, setShowPricing] = useState(true);
   const [previewPaneMode, setPreviewPaneMode] = useState('preview'); // 'preview' | 'html'
@@ -115,12 +117,14 @@ export default function SitohEmailModal({
       if (resCfg.ok) {
         const c = await resCfg.json();
         setMailConfig(c);
+        setNoRedirectUrl((prev) => prev || c.noRedirectUrl || '');
         setCfgForm((prev) => ({
           ...prev,
           fromName: c.fromName || prev.fromName,
           fromEmail: c.fromEmail || '',
           replyTo: c.replyTo || '',
           senderPhone: c.senderPhone || '',
+          noRedirectUrl: c.noRedirectUrl || '',
           smtpHost: c.smtpHost || '',
           smtpPort: c.smtpPort || 465,
           smtpSecure: c.smtpSecure !== false,
@@ -266,6 +270,7 @@ export default function SitohEmailModal({
           customClosing,
           yesCtaText,
           noCtaText,
+          noRedirectUrl: noRedirectUrl.trim(),
           ctaUrl,
           showPricing,
           customHtml: customHtmlOverride.trim() ? customHtmlOverride : null
@@ -568,10 +573,25 @@ export default function SitohEmailModal({
                     </label>
                   </div>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                    Link sito Sitoh!
-                    <input type="text" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} style={inputStyle} />
-                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      🔗 Link sito Sitoh!
+                      <input type="text" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} style={inputStyle} />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      🔗 Link pagina &ldquo;No, non mi interessa&rdquo; (sul tuo sito)
+                      <input
+                        type="url"
+                        value={noRedirectUrl}
+                        onChange={(e) => setNoRedirectUrl(e.target.value)}
+                        placeholder="es. https://www.sitoh.it/peccato"
+                        style={inputStyle}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '-4px' }}>
+                    ℹ️ Il click su &ldquo;No&rdquo; sposta sempre prima il contatto nella colonna <strong>🚫 No</strong> della Pipeline, poi lo reindirizza subito al link qui sopra (se lasciato vuoto usa la pagina interna Sitoh!).
+                  </div>
 
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-primary)', cursor: 'pointer' }}>
                     <input type="checkbox" checked={showPricing} onChange={(e) => setShowPricing(e.target.checked)} />
@@ -855,6 +875,10 @@ export default function SitohEmailModal({
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
                     Telefono / WhatsApp in firma (opz.)
                     <input value={cfgForm.senderPhone} onChange={(e) => setCfgForm(p => ({ ...p, senderPhone: e.target.value }))} placeholder="+39 3..." style={inputStyle} />
+                  </label>
+                  <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                    🔗 Link default pagina &ldquo;No, non mi interessa&rdquo; (sul sito www.sitoh.it — il click registra comunque il NO in Pipeline prima del redirect!)
+                    <input type="url" value={cfgForm.noRedirectUrl} onChange={(e) => setCfgForm(p => ({ ...p, noRedirectUrl: e.target.value }))} placeholder="es. https://www.sitoh.it/peccato (opzionale)" style={inputStyle} />
                   </label>
                 </div>
               </div>

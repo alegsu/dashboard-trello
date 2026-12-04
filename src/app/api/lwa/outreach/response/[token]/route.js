@@ -122,20 +122,61 @@ async function moveOutreachToPipelineStage(outreach, { targetSlug, sourceLabel, 
   return lead;
 }
 
-// GET /api/lwa/outreach/response/[token] - Dati pubblici per la landing Sitoh!
+// GET /api/lwa/outreach/response/[token]
+// - Se chiamato con ?action=no dal pulsante della mail: registra NO + sposta in Pipeline "🚫 No" + redirect immediato alla pagina configurata (es. su sitoh.it) o alla landing interna!
+// - Altrimenti restituisce i dati JSON per la landing interna.
 export async function GET(request, { params }) {
   try {
     const { token } = await params;
+    const { searchParams } = new URL(request.url);
+    const action = searchParams.get('action');
+    const redirectParam = String(searchParams.get('redirect') || '').trim();
+
     const outreach = await prisma.lwaOutreachEmail.findUnique({
       where: { trackingToken: token }
     });
 
     if (!outreach) {
+      if (action === 'no' && /^https?:\/\//i.test(redirectParam)) {
+        return NextResponse.redirect(redirectParam);
+      }
       return NextResponse.json({ error: 'Link non trovato o scaduto' }, { status: 404 });
     }
 
     const cfg = await getWorkspaceMailConfig(outreach.workspace);
     const replyEmail = cfg.replyTo || cfg.fromEmail || cfg.smtpUser || 'ciao@sitoh.it';
+
+    if (action === 'no') {
+      if (outreach.status !== 'REPLIED') {
+        const lead = await moveOutreachToPipelineStage(outreach, {
+          targetSlug: 'NO',
+          sourceLabel: 'Email Sitoh! (Click No)',
+          noteLine: '🚫 Ha cliccato "No, non mi interessa" dalla mail di presentazione Sitoh! → inserito automaticamente nella pipeline NO.'
+        });
+
+        await prisma.lwaOutreachEmail.update({
+          where: { id: outreach.id },
+          data: {
+            status: 'DECLINED',
+            declinedAt: outreach.declinedAt || new Date(),
+            pipelineLeadId: lead.id
+          }
+        });
+      }
+
+      const rawTarget = redirectParam || String(cfg.noRedirectUrl || '').trim();
+      if (rawTarget) {
+        const normalizedTarget = /^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`;
+        try {
+          const parsed = new URL(normalizedTarget);
+          return NextResponse.redirect(parsed.toString());
+        } catch {}
+      }
+
+      // Fallback alla landing interna Sitoh! se nessun URL esterno è configurato
+      const fallbackUrl = new URL(`/sitoh-response/${token}`, request.url);
+      return NextResponse.redirect(fallbackUrl);
+    }
 
     return NextResponse.json({
       businessName: outreach.businessName,
