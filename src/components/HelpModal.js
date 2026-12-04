@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛠️ v2.65.1 — Hotfix Campi Configurazione Server Mail SMTP/IMAP</h4>
+                <ul style={noteUlStyle}>
+                  <li>🐛 <strong>Fix Campi SMTP/IMAP che si svuotavano al volo:</strong> Risolto un loop di ricaricamento in <em>SitohEmailModal</em> causato dal callback di aggiornamento storico che sovrascriveva i campi del form server posta mentre venivano compilati o incollati.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.65.0 — Invio Email HTML Sitoh! &amp; Monitoraggio Risposte IMAP in Analisi Web (LWA)</h4>
                 <ul style={noteUlStyle}>
                   <li>✉️ <strong>Email HTML Personalizzata in Stile Sitoh! (<code>www.sitoh.it</code>):</strong> Direttamente in <em>🤝 Commerciale &gt; 🔬 Analisi Web (LWA)</em> puoi ora inviare un&apos;email commerciale HTML simpatica e fedele ai criteri grafici di <strong>Sitoh!</strong> (carta calda <code>#faf8f4</code>, nero inchiostro <code>#111</code>, fumetto celeste <code>#b9d9ea</code>, CTA a pillola con ombra celeste, &quot;Tre passi. Zero sbatti.&quot; e box prezzo trasparente) con anteprima HTML live prima dell&apos;invio!</li>

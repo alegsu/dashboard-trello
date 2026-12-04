@@ -1995,7 +1995,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             .then(d => { if (d) setMailCfgStatus(d); })
             .catch(() => {});
         }}
-        onOutreachUpdated={(list) => setOutreachEmails(list)}
+        onOutreachUpdated={setOutreachEmails}
       />
 
       {/* Toast */}

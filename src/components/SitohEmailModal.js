@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Mail, Send, Settings, Inbox, RefreshCw, CheckCircle2, AlertCircle,
   X, Eye, Trash2, Check, MessageSquareReply, Server, Sparkles
@@ -68,34 +68,37 @@ export default function SitohEmailModal({
   const [checkingReplies, setCheckingReplies] = useState(false);
   const [replyCheckMsg, setReplyCheckMsg] = useState('');
 
+  const onOutreachUpdatedRef = useRef(onOutreachUpdated);
   useEffect(() => {
-    if (isOpen) {
+    onOutreachUpdatedRef.current = onOutreachUpdated;
+  }, [onOutreachUpdated]);
+
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
       setTab(initialTab);
       setSendSummary(null);
       setTestResult(null);
       setReplyCheckMsg('');
+      const mapped = (selectedLeads || []).map((lead) => ({
+        lwaLeadId: lead.id,
+        businessName: lead.name || '',
+        website: lead.website || '',
+        city: lead.city || '',
+        category: lead.category || '',
+        opportunityScore: lead.opportunityScore ?? 0,
+        toEmail: getPrimaryEmailFromLead(lead),
+        allEmails: lead.audit?.contacts?.emails || [],
+        issues: extractLeadIssuesForEmail(lead),
+        included: Boolean(getPrimaryEmailFromLead(lead)),
+        lead
+      }));
+      setRecipients(mapped);
+      setPreviewIdx(0);
     }
-  }, [isOpen, initialTab]);
-
-  // Initialize recipients whenever modal opens with selected leads
-  useEffect(() => {
-    if (!isOpen) return;
-    const mapped = (selectedLeads || []).map((lead) => ({
-      lwaLeadId: lead.id,
-      businessName: lead.name || '',
-      website: lead.website || '',
-      city: lead.city || '',
-      category: lead.category || '',
-      opportunityScore: lead.opportunityScore ?? 0,
-      toEmail: getPrimaryEmailFromLead(lead),
-      allEmails: lead.audit?.contacts?.emails || [],
-      issues: extractLeadIssuesForEmail(lead),
-      included: Boolean(getPrimaryEmailFromLead(lead)),
-      lead
-    }));
-    setRecipients(mapped);
-    setPreviewIdx(0);
-  }, [isOpen, selectedLeads]);
+    wasOpenRef.current = isOpen;
+  }, [isOpen, initialTab, selectedLeads]);
 
   const loadConfigAndHistory = useCallback(async () => {
     if (!isOpen) return;
@@ -132,18 +135,20 @@ export default function SitohEmailModal({
         const h = await resHist.json();
         setHistory(h.emails || []);
         setHistoryStats(h.stats || { total: 0, sent: 0, replied: 0, errors: 0 });
-        onOutreachUpdated?.(h.emails || []);
+        onOutreachUpdatedRef.current?.(h.emails || []);
       }
     } catch (e) {
       console.error(e);
     } finally {
       setLoadingConfig(false);
     }
-  }, [isOpen, activeWorkspace, onOutreachUpdated]);
+  }, [isOpen, activeWorkspace]);
 
   useEffect(() => {
-    loadConfigAndHistory();
-  }, [loadConfigAndHistory]);
+    if (isOpen) {
+      loadConfigAndHistory();
+    }
+  }, [isOpen, activeWorkspace, loadConfigAndHistory]);
 
   const activePreviewRecipient = recipients[previewIdx] || recipients[0] || {
     businessName: 'Pizzeria da Mario',
