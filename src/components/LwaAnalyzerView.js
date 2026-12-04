@@ -72,7 +72,7 @@ function getTechHealth(lead) {
   return Math.max(0, Math.min(100, 100 - rawTechOpp));
 }
 
-export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyUp', onOpportunitiesPromoted, onOpportunitySynced }) {
+export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyUp', onOpportunitiesPromoted, onOpportunitySynced, onPipelineUpdated }) {
   // API Key settings
   const [apiStatus, setApiStatus] = useState({ configured: false, masked: '' });
   const [showApiModal, setShowApiModal] = useState(false);
@@ -372,7 +372,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   };
 
   // 3. PROMOTE TO OPPORTUNITÀ (Single checkbox or Bulk)
-  const handlePromoteLeads = async (idsToPromote) => {
+  const handlePromoteLeads = async (idsToPromote, { sendToPipeline = false } = {}) => {
     if (!idsToPromote || idsToPromote.length === 0) return;
     setPromoting(true);
     try {
@@ -383,12 +383,14 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
           leadIds: idsToPromote,
           brand: activeWorkspace,
           workspace: activeWorkspace,
-          spottedById: currentUser?.id || null
+          spottedById: currentUser?.id || null,
+          sendToPipeline,
+          pipelineStage: 'OPPORTUNITA'
         })
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Errore passaggio in Opportunità');
+        alert(data.error || 'Errore passaggio in Opportunità / Pipeline');
         return;
       }
 
@@ -402,11 +404,20 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       if (data.opportunities?.length > 0) {
         onOpportunitiesPromoted?.(data.opportunities);
       }
-      showToast(
-        data.createdCount > 0
-          ? `🎯 ${data.createdCount} ${data.createdCount === 1 ? 'attività passata' : 'attività passate'} in Opportunità!`
-          : 'Già presente nelle Opportunità'
-      );
+      if (sendToPipeline) {
+        onPipelineUpdated?.();
+        showToast(
+          data.pipelineCreatedCount > 0
+            ? `🤝 ${data.pipelineCreatedCount} ${data.pipelineCreatedCount === 1 ? 'attività inserita' : 'attività inserite'} in Pipeline (🎯 Opportunità)!`
+            : '🤝 Attività già presente e aggiornata in Pipeline!'
+        );
+      } else {
+        showToast(
+          data.createdCount > 0
+            ? `🎯 ${data.createdCount} ${data.createdCount === 1 ? 'attività passata' : 'attività passate'} in Opportunità!`
+            : 'Già presente nelle Opportunità'
+        );
+      }
     } catch {
       alert('Errore di connessione');
     } finally {
@@ -1521,10 +1532,20 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <button
                 type="button"
                 disabled={promoting}
-                onClick={() => handlePromoteLeads(selectedIds)}
+                onClick={() => handlePromoteLeads(selectedIds, { sendToPipeline: true })}
+                title="Inserisce direttamente le attività selezionate nella Pipeline CRM (colonna 🎯 Opportunità) con email, telefono e leve commerciali"
                 style={{ padding: '0.42rem 1rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
-                <ArrowRightCircle size={14} /> {promoting ? 'Passaggio…' : `Passa ${selectedIds.length} nelle Opportunità`}
+                <ArrowRightCircle size={14} /> {promoting ? 'Passaggio…' : `🤝 Invia ${selectedIds.length} in Pipeline`}
+              </button>
+
+              <button
+                type="button"
+                disabled={promoting}
+                onClick={() => handlePromoteLeads(selectedIds, { sendToPipeline: false })}
+                style={{ padding: '0.42rem 0.9rem', borderRadius: '6px', border: '1px solid #10b981', background: 'rgba(16,185,129,0.12)', color: '#34d399', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                🎯 Solo Radar Opportunità
               </button>
 
               <button
@@ -1974,33 +1995,39 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               );
             })()}
 
-            {/* Promote to Opportunità CTA Box */}
+            {/* Promote to Pipeline / Opportunità CTA Box */}
             <div style={{ padding: '0.85rem 1rem', borderRadius: '10px', background: detailLead.opportunityId ? 'rgba(16,185,129,0.14)' : 'var(--bg-secondary)', border: `1px solid ${detailLead.opportunityId ? '#10b981' : 'var(--border-color)'}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', flexWrap: 'wrap' }}>
-              {detailLead.opportunityId ? (
-                <div style={{ fontWeight: 700, color: '#10b981', fontSize: '0.86rem' }}>
-                  ✅ Già trasferita nella sezione 🎯 Opportunità con flag e leve commerciali!
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.86rem', color: detailLead.opportunityId ? '#10b981' : 'var(--text-primary)' }}>
+                  {detailLead.opportunityId ? '✅ Già presente nel Radar Opportunità' : 'Porta questa attività in Pipeline / Opportunità'}
                 </div>
-              ) : (
-                <>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>Passa questa analisi in Opportunità</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Compila automaticamente flag, servizi, contatti e leve commerciali.</div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.76rem', fontWeight: 700 }}>
-                      🏢 {activeWorkspace}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={promoting}
-                      onClick={() => handlePromoteLeads([detailLead.id])}
-                      style={{ padding: '0.45rem 0.95rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                    >
-                      <ArrowRightCircle size={14} /> {promoting ? '…' : 'Passa in Opportunità'}
-                    </button>
-                  </div>
-                </>
-              )}
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                  Trasferisce automaticamente email, telefono, sito, flag e leve commerciali.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.76rem', fontWeight: 700 }}>
+                  🏢 {activeWorkspace}
+                </span>
+                <button
+                  type="button"
+                  disabled={promoting}
+                  onClick={() => handlePromoteLeads([detailLead.id], { sendToPipeline: true })}
+                  style={{ padding: '0.45rem 0.95rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                >
+                  <ArrowRightCircle size={14} /> {promoting ? '…' : '🤝 Invia in Pipeline'}
+                </button>
+                {!detailLead.opportunityId && (
+                  <button
+                    type="button"
+                    disabled={promoting}
+                    onClick={() => handlePromoteLeads([detailLead.id], { sendToPipeline: false })}
+                    style={{ padding: '0.45rem 0.85rem', borderRadius: '6px', border: '1px solid #10b981', background: 'transparent', color: '#34d399', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
+                  >
+                    🎯 Solo Opportunità
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Sales Pitch Levers */}
@@ -2357,7 +2384,10 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             .then(d => { if (d) setMailCfgStatus(d); })
             .catch(() => {});
         }}
-        onOutreachUpdated={setOutreachEmails}
+        onOutreachUpdated={(updatedList) => {
+          setOutreachEmails(updatedList);
+          onPipelineUpdated?.();
+        }}
       />
 
       {/* Toast */}

@@ -150,6 +150,16 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🤝 v2.68.0 — Tracciamento Automatico Completo in Pipeline (Contattati, Risposte IMAP, Click NO &amp; Invio Diretto da LWA)</h4>
+                <ul style={noteUlStyle}>
+                  <li>✉️ <strong>Invio Mail Sitoh! → Automaticamente in Pipeline (1° Contatto):</strong> Appena invii una mail di presentazione da LWA, l&apos;attività viene creata (o aggiornata senza duplicati) nella colonna <strong>1° Contatto</strong> della Pipeline con email, telefono, sito, data/ora invio e timer SLA attivo.</li>
+                  <li>💬 <strong>Risposta IMAP → Spostamento Automatico in 🎯 Opportunità:</strong> Quando controlli le risposte in entrata (IMAP), chi risponde viene spostato automaticamente in <strong>🎯 Opportunità</strong> con l&apos;anteprima della risposta visibile direttamente sulla scheda Pipeline e nel dettaglio Lead.</li>
+                  <li>🔄 <strong>Sincronizzazione Storico Pregresso:</strong> Anche le email già inviate prima di questo aggiornamento vengono allineate automaticamente nella Pipeline dello spazio senza duplicati!</li>
+                  <li>🚀 <strong>Invio Diretto &quot;🤝 Invia in Pipeline&quot; da LWA + Badge &amp; Filtri Pipeline:</strong> Nuovo pulsante 1-click da LWA per mandare subito attività selezionate in Pipeline, più badge <code>✉️ Mail inviata</code> / <code>💬 Risposta!</code> / <code>🚫 Click NO</code>, contatori cliccabili e barra di ricerca/filtro direttamente in Pipeline.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>✉️ v2.67.0 — Motore Avanzato Recupero Email LWA (Multi-Pagina, Iubenda, Cloudflare &amp; Sync Pipeline)</h4>
                 <ul style={noteUlStyle}>
                   <li>🕵️ <strong>Scansione Automatica Multi-Pagina &amp; Iubenda:</strong> Durante ogni analisi LWA, il motore non si ferma più alla Homepage ma esplora in parallelo <strong>Contatti</strong>, <strong>Privacy Policy</strong>, <strong>Chi siamo</strong> e le policy <strong>Iubenda</strong> (anche tramite <code>cookiePolicyId</code> incorporato), decodificando automaticamente email protette da <strong>Cloudflare (<code>data-cfemail</code>)</strong>, entità HTML (<code>antispambot</code>), <strong>JSON-LD</strong> e pattern anti-spam <code>[at]</code>.</li>

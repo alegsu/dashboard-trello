@@ -146,6 +146,55 @@ export default function LeadModal({
           )}
         </div>
 
+        {lead?.id && lead?.outreachSummary && (
+          <div
+            style={{
+              marginBottom: '0.85rem',
+              padding: '0.65rem 0.85rem',
+              borderRadius: '8px',
+              background:
+                lead.outreachSummary.status === 'REPLIED'
+                  ? 'rgba(16, 185, 129, 0.14)'
+                  : lead.outreachSummary.status === 'DECLINED'
+                    ? 'rgba(239, 68, 68, 0.14)'
+                    : 'rgba(56, 189, 248, 0.14)',
+              border:
+                lead.outreachSummary.status === 'REPLIED'
+                  ? '1px solid rgba(16, 185, 129, 0.45)'
+                  : lead.outreachSummary.status === 'DECLINED'
+                    ? '1px solid rgba(239, 68, 68, 0.45)'
+                    : '1px solid rgba(56, 189, 248, 0.4)',
+              fontSize: '0.79rem',
+              color: 'var(--text-primary)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontWeight: 700 }}>
+              <span>
+                {lead.outreachSummary.status === 'REPLIED'
+                  ? '💬 Ha risposto alla mail!'
+                  : lead.outreachSummary.status === 'DECLINED'
+                    ? '🚫 Ha cliccato "No, non mi interessa"'
+                    : `✉️ Contattata via mail (${lead.outreachSummary.totalSent} ${lead.outreachSummary.totalSent === 1 ? 'invio' : 'invii'})`}
+              </span>
+              {lead.outreachSummary.lastSentAt && (
+                <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
+                  Ultimo invio: {new Date(lead.outreachSummary.lastSentAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
+            </div>
+            {lead.outreachSummary.subject && (
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                Oggetto: <em>{lead.outreachSummary.subject}</em>
+              </div>
+            )}
+            {lead.outreachSummary.replySnippet && (
+              <div style={{ marginTop: '6px', padding: '0.45rem 0.6rem', borderRadius: '6px', background: 'rgba(0,0,0,0.22)', fontSize: '0.76rem', whiteSpace: 'pre-wrap' }}>
+                {lead.outreachSummary.replySnippet}
+              </div>
+            )}
+          </div>
+        )}
+
         {lead?.id && currentStage?.autoActionHint && (
           <div style={{ marginBottom: '1rem', padding: '0.55rem 0.8rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
             ⚡ <strong style={{ color: '#34d399' }}>Azione suggerita fase ({currentStage.label}):</strong> {currentStage.autoActionHint}

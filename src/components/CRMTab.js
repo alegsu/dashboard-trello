@@ -55,6 +55,8 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
   // Pipeline Filters
   const [userFilter, setUserFilter] = useState('ALL');
   const [onlyOverdueFilter, setOnlyOverdueFilter] = useState(false);
+  const [outreachFilter, setOutreachFilter] = useState('ALL'); // ALL | CONTACTED | REPLIED | DECLINED | NOT_CONTACTED
+  const [searchFilter, setSearchFilter] = useState('');
 
   // Calendar Month State
   const [calMonth, setCalMonth] = useState(() => {
@@ -106,6 +108,26 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
     fetchWorkspaceData();
   }, [fetchWorkspaceData]);
 
+  // Refresh silenzioso Pipeline (usato al cambio sub-tab e dopo invio mail / risposte / promozione LWA)
+  const refreshPipelineData = useCallback(async () => {
+    try {
+      const wsParam = encodeURIComponent(activeWorkspace);
+      const t = Date.now();
+      const [resStages, resLeads] = await Promise.all([
+        fetch(`/api/crm/stages?workspace=${wsParam}&t=${t}`, { cache: 'no-store' }),
+        fetch(`/api/leads?workspace=${wsParam}&t=${t}`, { cache: 'no-store' })
+      ]);
+      if (resStages.ok) setStages(await resStages.json());
+      if (resLeads.ok) setLeads(await resLeads.json());
+    } catch {}
+  }, [activeWorkspace]);
+
+  useEffect(() => {
+    if (crmSubTab === 'pipeline' || crmSubTab === 'calendar') {
+      refreshPipelineData();
+    }
+  }, [crmSubTab, refreshPipelineData]);
+
   // Include any legacy lead status column as safety bucket if not in stages
   const effectiveStages = useMemo(() => {
     const slugs = new Set(stages.map(s => s.slug));
@@ -150,13 +172,36 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
     return leads.filter(l => l.appointmentDate && new Date(l.appointmentDate) >= startOfToday).length;
   }, [leads]);
 
+  const outreachKpis = useMemo(() => {
+    let contacted = 0;
+    let replied = 0;
+    let declined = 0;
+    for (const l of leads) {
+      if (l.outreachSummary) {
+        contacted++;
+        if (l.outreachSummary.status === 'REPLIED') replied++;
+        if (l.outreachSummary.status === 'DECLINED') declined++;
+      }
+    }
+    return { contacted, replied, declined };
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
+    const q = searchFilter.trim().toLowerCase();
     return leads.filter(l => {
       if (userFilter !== 'ALL' && l.assignedToId !== userFilter) return false;
       if (onlyOverdueFilter && !isLeadOverdue(l)) return false;
+      if (outreachFilter === 'CONTACTED' && !l.outreachSummary) return false;
+      if (outreachFilter === 'REPLIED' && l.outreachSummary?.status !== 'REPLIED') return false;
+      if (outreachFilter === 'DECLINED' && l.outreachSummary?.status !== 'DECLINED') return false;
+      if (outreachFilter === 'NOT_CONTACTED' && l.outreachSummary) return false;
+      if (q) {
+        const hay = [l.companyName, l.contactName, l.email, l.phone, l.source, l.notes].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [leads, userFilter, onlyOverdueFilter, isLeadOverdue]);
+  }, [leads, userFilter, onlyOverdueFilter, outreachFilter, searchFilter, isLeadOverdue]);
 
   // Drag & Drop handlers
   const handleDragStart = (e, leadId) => {
@@ -561,6 +606,34 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
           <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {crmSubTab === 'pipeline' && (
               <>
+                <input
+                  type="text"
+                  value={searchFilter}
+                  onChange={e => setSearchFilter(e.target.value)}
+                  placeholder="Cerca azienda, email, fonte…"
+                  style={{ fontFamily: 'inherit', padding: '0.45rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.8rem', width: '175px' }}
+                />
+
+                <select
+                  value={outreachFilter}
+                  onChange={e => setOutreachFilter(e.target.value)}
+                  style={{
+                    fontFamily: 'inherit',
+                    padding: '0.45rem 0.6rem',
+                    borderRadius: '6px',
+                    border: outreachFilter !== 'ALL' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
+                    background: outreachFilter !== 'ALL' ? 'rgba(56,189,248,0.14)' : 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  <option value="ALL">📬 Tutti i contatti</option>
+                  <option value="CONTACTED">✉️ Contattati via Mail ({outreachKpis.contacted})</option>
+                  <option value="REPLIED">💬 Con Risposta ({outreachKpis.replied})</option>
+                  <option value="DECLINED">🚫 Click NO ({outreachKpis.declined})</option>
+                  <option value="NOT_CONTACTED">🆕 Non contattati via mail</option>
+                </select>
+
                 <select
                   value={userFilter}
                   onChange={e => setUserFilter(e.target.value)}
@@ -645,6 +718,7 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
           onOpportunitySynced={(updatedOpp) => {
             setOpportunities(prev => prev.map(o => (o.id === updatedOpp.id ? updatedOpp : o)));
           }}
+          onPipelineUpdated={refreshPipelineData}
         />
       ) : crmSubTab === 'calendar' ? (
         /* ==================== INTERNAL APPOINTMENT CALENDAR ==================== */
@@ -899,6 +973,56 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
 
             <button
               type="button"
+              onClick={() => setOutreachFilter(prev => (prev === 'CONTACTED' ? 'ALL' : 'CONTACTED'))}
+              style={{
+                textAlign: 'left',
+                padding: '0.45rem 0.9rem',
+                background: outreachFilter === 'CONTACTED' ? 'rgba(56, 189, 248, 0.2)' : 'var(--bg-primary)',
+                borderRadius: '8px',
+                border: outreachFilter === 'CONTACTED' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
+                borderTop: '3px solid #38bdf8',
+                display: 'flex',
+                flexDirection: 'column',
+                cursor: 'pointer',
+                color: 'inherit'
+              }}
+              title="Clicca per vedere solo le attività già contattate via email"
+            >
+              <span style={{ fontSize: '0.66rem', color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>
+                ✉️ Contattate Mail
+              </span>
+              <strong style={{ fontSize: '1.1rem', color: 'var(--text-primary)' }}>
+                {outreachKpis.contacted} {outreachFilter === 'CONTACTED' ? '✓' : ''}
+              </strong>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOutreachFilter(prev => (prev === 'REPLIED' ? 'ALL' : 'REPLIED'))}
+              style={{
+                textAlign: 'left',
+                padding: '0.45rem 0.9rem',
+                background: outreachFilter === 'REPLIED' ? 'rgba(16, 185, 129, 0.22)' : 'var(--bg-primary)',
+                borderRadius: '8px',
+                border: outreachFilter === 'REPLIED' ? '1px solid #10b981' : '1px solid var(--border-color)',
+                borderTop: '3px solid #10b981',
+                display: 'flex',
+                flexDirection: 'column',
+                cursor: 'pointer',
+                color: 'inherit'
+              }}
+              title="Clicca per filtrare le attività che hanno risposto alla mail"
+            >
+              <span style={{ fontSize: '0.66rem', color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>
+                💬 Risposte Mail
+              </span>
+              <strong style={{ fontSize: '1.1rem', color: outreachKpis.replied > 0 ? '#10b981' : 'var(--text-primary)' }}>
+                {outreachKpis.replied} {outreachFilter === 'REPLIED' ? '✓' : ''}
+              </strong>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setCrmSubTab('calendar')}
               style={{
                 textAlign: 'left',
@@ -1064,7 +1188,7 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                             )}
                           </div>
 
-                          {/* Stage Timer Pill */}
+                          {/* Stage Timer Pill + Outreach Email Tracking Pill */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '0.45rem' }}>
                             <span
                               title={stage.autoActionHint ? `Timer colonna · Azione suggerita: ${stage.autoActionHint}` : 'Giorni di permanenza in questa colonna'}
@@ -1085,7 +1209,83 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                               {days === 0 ? 'Oggi' : `${days}g in colonna`}
                               {isOverdue ? ' · Ricontatta!' : ''}
                             </span>
+
+                            {lead.outreachSummary && (
+                              <span
+                                title={`Oggetto: ${lead.outreachSummary.subject || ''}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  fontSize: '0.66rem',
+                                  fontWeight: 800,
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background:
+                                    lead.outreachSummary.status === 'REPLIED'
+                                      ? 'rgba(16, 185, 129, 0.22)'
+                                      : lead.outreachSummary.status === 'DECLINED'
+                                        ? 'rgba(239, 68, 68, 0.2)'
+                                        : 'rgba(56, 189, 248, 0.18)',
+                                  color:
+                                    lead.outreachSummary.status === 'REPLIED'
+                                      ? '#34d399'
+                                      : lead.outreachSummary.status === 'DECLINED'
+                                        ? '#f87171'
+                                        : '#7dd3fc',
+                                  border:
+                                    lead.outreachSummary.status === 'REPLIED'
+                                      ? '1px solid rgba(16, 185, 129, 0.45)'
+                                      : lead.outreachSummary.status === 'DECLINED'
+                                        ? '1px solid rgba(239, 68, 68, 0.4)'
+                                        : '1px solid rgba(56, 189, 248, 0.35)'
+                                }}
+                              >
+                                {lead.outreachSummary.status === 'REPLIED'
+                                  ? '💬 Risposta!'
+                                  : lead.outreachSummary.status === 'DECLINED'
+                                    ? '🚫 Click NO'
+                                    : `✉️ Mail ${lead.outreachSummary.lastSentAt ? new Date(lead.outreachSummary.lastSentAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}${lead.outreachSummary.totalSent > 1 ? ` ×${lead.outreachSummary.totalSent}` : ''}`}
+                              </span>
+                            )}
                           </div>
+
+                          {/* Reply Snippet Preview */}
+                          {lead.outreachSummary?.status === 'REPLIED' && lead.outreachSummary?.replySnippet && (
+                            <div
+                              style={{
+                                fontSize: '0.7rem',
+                                padding: '0.28rem 0.45rem',
+                                borderRadius: '6px',
+                                background: 'rgba(16, 185, 129, 0.12)',
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                                color: '#a7f3d0',
+                                marginBottom: '0.45rem',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}
+                              title={lead.outreachSummary.replySnippet}
+                            >
+                              “{lead.outreachSummary.replySnippet.replace(/\s+/g, ' ').slice(0, 80)}”
+                            </div>
+                          )}
+
+                          {/* Email & Phone quick preview */}
+                          {(lead.email || lead.phone) && (
+                            <div style={{ fontSize: '0.69rem', color: 'var(--text-secondary)', marginBottom: '0.35rem', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              {lead.email && (
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#7dd3fc' }}>
+                                  ✉️ {lead.email}
+                                </span>
+                              )}
+                              {lead.phone && (
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  📞 {lead.phone}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Scheduled Appointment Badge */}
                           {lead.appointmentDate && (

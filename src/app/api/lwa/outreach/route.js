@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { getWorkspaceMailConfig } from '../mail-config/route';
 import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemplate';
 import { outreachSuppressionKey } from '@/utils/outreachSuppression';
+import { syncOutreachToPipeline } from '@/utils/outreachPipelineSync';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -179,8 +180,18 @@ export async function POST(request) {
           }
         });
 
+        // Traccia subito l'attività contattata nella Pipeline (colonna 1° Contatto)!
+        const pipelineLead = await syncOutreachToPipeline(record, {
+          eventType: 'SENT',
+          sourceLabel: `Email ${workspace} (LWA)`,
+          noteLine: `✉️ Email di presentazione inviata a ${toEmail} — Oggetto: "${subject}"`
+        }).catch((syncErr) => {
+          console.error('[Outreach->Pipeline sync error]', syncErr?.message);
+          return null;
+        });
+
         sentCount++;
-        results.push(record);
+        results.push({ ...record, pipelineLeadId: pipelineLead?.id || record.pipelineLeadId });
       } catch (sendErr) {
         const record = await prisma.lwaOutreachEmail.create({
           data: {

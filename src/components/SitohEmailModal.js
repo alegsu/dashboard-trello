@@ -292,7 +292,7 @@ export default function SitohEmailModal({
       } else {
         setSendSummary({
           ok: true,
-          message: `🚀 Invio completato: ${data.sentCount} inviate${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}${data.skippedCount > 0 ? `, ${data.skippedCount} contatti disiscritti esclusi` : ''}!`
+          message: `🚀 Invio completato: ${data.sentCount} inviate e tracciate in Pipeline (1° Contatto)${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}${data.skippedCount > 0 ? `, ${data.skippedCount} disiscritti esclusi` : ''}!`
         });
         await loadConfigAndHistory();
       }
@@ -328,7 +328,7 @@ export default function SitohEmailModal({
         onOutreachUpdated?.(updated);
         setReplyCheckMsg(
           data.newlyReplied > 0
-            ? `🎉 Trovate ${data.newlyReplied} nuove risposte su ${data.checkedMessages} email analizzate in IMAP!`
+            ? `🎉 Trovate ${data.newlyReplied} nuove risposte su ${data.checkedMessages} email IMAP — spostate automaticamente in Pipeline (🎯 Opportunità)!`
             : `✅ Controllate ${data.checkedMessages} email in IMAP — nessuna nuova risposta al momento.`
         );
       }

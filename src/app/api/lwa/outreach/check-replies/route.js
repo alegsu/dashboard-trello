@@ -3,6 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { getWorkspaceMailConfig } from '../../mail-config/route';
+import { syncOutreachToPipeline, backfillWorkspaceOutreachToPipeline } from '@/utils/outreachPipelineSync';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -193,10 +194,23 @@ export async function POST(request) {
                   replySnippet: cleanSnippet || '(Risposta ricevuta nella casella IMAP)'
                 }
               });
+
+              // Sposta automaticamente l'attività in Pipeline -> 🎯 Opportunità con il testo della risposta nelle note!
+              const pipelineLead = await syncOutreachToPipeline(updated, {
+                eventType: 'REPLIED',
+                eventDate: msgDate,
+                sourceLabel: `Email ${workspace} (Risposta ricevuta)`,
+                noteLine: `💬 RISPOSTA EMAIL RICEVUTA da ${updated.replyFrom || updated.toEmail}${updated.replySubject ? ` — "${updated.replySubject}"` : ''}:\n${updated.replySnippet}`
+              }).catch((syncErr) => {
+                console.error('[Reply->Pipeline sync error]', syncErr?.message);
+                return null;
+              });
+
               if (matchedOutreach.status !== 'REPLIED') newlyReplied++;
               matchedOutreach.status = 'REPLIED';
               matchedOutreach.repliedAt = updated.repliedAt;
               matchedOutreach.replySnippet = updated.replySnippet;
+              if (pipelineLead?.id) matchedOutreach.pipelineLeadId = pipelineLead.id;
             }
           }
         }
@@ -206,6 +220,9 @@ export async function POST(request) {
     }
 
     await client.logout();
+
+    // Sincronizza in Pipeline anche eventuali invii/risposte pregressi ancora privi di pipelineLeadId
+    await backfillWorkspaceOutreachToPipeline(workspace).catch(() => {});
 
     const refreshed = await prisma.lwaOutreachEmail.findMany({
       where: { workspace },

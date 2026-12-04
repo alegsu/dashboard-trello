@@ -129,6 +129,13 @@ export async function PUT(request, { params }) {
           });
           syncedOpportunity = { ...savedOpp, flags, services };
         }
+        // Se l'opportunità era già in Pipeline, aggiorna anche l'email sul Lead in Pipeline!
+        if (hasEmailUpdate && cleanedManualEmail !== null && opp.convertedLeadId) {
+          await prisma.lead.update({
+            where: { id: opp.convertedLeadId },
+            data: { email: cleanedManualEmail || null }
+          }).catch(() => {});
+        }
       }
     }
 
