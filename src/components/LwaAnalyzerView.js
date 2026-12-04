@@ -1057,9 +1057,12 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '1.2rem', flexWrap: 'wrap' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              <label
+                title="Se attivo, mostra solo le attività con il CAP identico. Se disattivo, include anche i comuni limitrofi nella stessa zona (~18-30 km), escludendo sempre risultati fuori area."
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
                 <input type="checkbox" checked={discStrictCap} onChange={e => setDiscStrictCap(e.target.checked)} />
-                Filtra solo i CAP esatti inseriti
+                Filtra solo i CAP esatti inseriti (altrimenti include comuni limitrofi)
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                 <input type="checkbox" checked={discCompaniesOnly} onChange={e => setDiscCompaniesOnly(e.target.checked)} />

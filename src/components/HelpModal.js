@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>📍 v2.66.3 — Fix Ricerca LWA per CAP: Eliminati i Falsi Risultati su Roma (00xxx)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🎯 <strong>Geocodifica Automatica CAP/Città + Bounding Box Geografico Rigido:</strong> Prima di cercare le attività su Google Places, LWA risolve ora le coordinate reali e il comune/provincia del CAP (es. <code>31031 → Caerano di San Marco TV</code>) e applica un <code>locationRestriction</code> rigido sull&apos;area cercata, impedendo a Google di riempire i risultati con il centro Italia (Roma <code>00xxx</code>).</li>
+                  <li>🛡️ <strong>Doppia Guardia Geografica (Distanza Haversine + Regione + CAP Reale):</strong> Rimossi i fallback che copiavano il CAP cercato su attività prive di CAP; ora vengono verificati distanza reale in km dal CAP/città, regione e filtro CAP esatto, includendo solo comuni limitrofi quando il filtro stretto è disattivo.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.66.2 — Pagina &quot;No&quot; Precompilata su <code>sitoh.it/proposta-sitoh/</code> + Parametri Dinamici &amp; API &quot;Ci ho ripensato&quot;</h4>
                 <ul style={noteUlStyle}>
                   <li>🔗 <strong>Default Precompilato <code>https://sitoh.it/proposta-sitoh/</code>:</strong> Il campo link della pagina «No, non mi interessa» è ora precompilato automaticamente sia in <em>Server Mail</em> che nel <em>Compositore</em>.</li>

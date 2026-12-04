@@ -1,4 +1,4 @@
-import { detectSocialPlatform } from './lwaAnalyzer';
+import { detectSocialPlatform } from './lwaAnalyzer.js';
 
 export const ITALIAN_REGIONS = [
   'Abruzzo',
@@ -52,6 +52,7 @@ const FIELD_MASK = [
   'places.displayName',
   'places.formattedAddress',
   'places.addressComponents',
+  'places.location',
   'places.nationalPhoneNumber',
   'places.internationalPhoneNumber',
   'places.websiteUri',
@@ -64,13 +65,82 @@ const FIELD_MASK = [
   'nextPageToken'
 ].join(',');
 
+const GEO_RESOLVE_FIELD_MASK = [
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.addressComponents',
+  'places.location',
+  'places.viewport',
+  'places.types'
+].join(',');
+
 export function parseCapsInput(capsText) {
   if (!capsText) return [];
   const matches = String(capsText).match(/\b\d{5}\b/g) || [];
   return Array.from(new Set(matches));
 }
 
-function extractAddressParts(components = []) {
+function normalizeGeoString(str = '') {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\/.*$/, '') // es. "Trentino-Alto Adige/Südtirol" -> "trentino-alto adige"
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildBoundingRectangle(center, radiusKm, viewport = null) {
+  const dLat = radiusKm / 111.32;
+  const cosLat = Math.max(0.2, Math.cos((center.lat * Math.PI) / 180));
+  const dLng = radiusKm / (111.32 * cosLat);
+
+  let lowLat = center.lat - dLat;
+  let highLat = center.lat + dLat;
+  let lowLng = center.lng - dLng;
+  let highLng = center.lng + dLng;
+
+  // Se Google restituisce una viewport sensata (non l'intera Italia), uniscila per coprire tutto il comune/CAP
+  if (
+    viewport?.low &&
+    viewport?.high &&
+    typeof viewport.low.latitude === 'number' &&
+    typeof viewport.high.latitude === 'number'
+  ) {
+    const latSpan = Math.abs(viewport.high.latitude - viewport.low.latitude);
+    const lngSpan = Math.abs(viewport.high.longitude - viewport.low.longitude);
+    if (latSpan > 0 && latSpan < 0.8 && lngSpan > 0 && lngSpan < 1.0) {
+      lowLat = Math.min(lowLat, viewport.low.latitude);
+      highLat = Math.max(highLat, viewport.high.latitude);
+      lowLng = Math.min(lowLng, viewport.low.longitude);
+      highLng = Math.max(highLng, viewport.high.longitude);
+    }
+  }
+
+  return {
+    low: {
+      latitude: Math.max(-85, Math.min(85, lowLat)),
+      longitude: Math.max(-180, Math.min(180, lowLng))
+    },
+    high: {
+      latitude: Math.max(-85, Math.min(85, highLat)),
+      longitude: Math.max(-180, Math.min(180, highLng))
+    }
+  };
+}
+
+function extractAddressParts(components = [], formattedAddress = '') {
   let cap = '';
   let city = '';
   let province = '';
@@ -85,7 +155,99 @@ function extractAddressParts(components = []) {
     else if (types.includes('administrative_area_level_2') && !province) province = shortText || longText;
     else if (types.includes('administrative_area_level_1') && !region) region = longText;
   }
+  if (!cap && formattedAddress) {
+    const m = String(formattedAddress).match(/\b(\d{5})\b/);
+    if (m) cap = m[1];
+  }
   return { cap, city, province, region };
+}
+
+/**
+ * Risolve le coordinate esatte (lat/lng, viewport, comune, provincia, regione)
+ * di un CAP o di una Città italiana prima di lanciare la ricerca attività.
+ * Questo impedisce a Google Places di "riempire" i risultati mancanti con il centro Italia (Roma 00xxx).
+ */
+async function resolveTargetLocation({ apiKey, target }) {
+  const queryParts = [];
+  if (target.cap) queryParts.push(target.cap);
+  if (target.city) queryParts.push(target.city);
+  if (target.region) queryParts.push(target.region);
+  queryParts.push('Italia');
+  const textQuery = queryParts.filter(Boolean).join(' ');
+
+  try {
+    const resp = await fetch(PLACES_TEXT_SEARCH_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': GEO_RESOLVE_FIELD_MASK
+      },
+      body: JSON.stringify({
+        textQuery,
+        languageCode: 'it',
+        regionCode: 'IT',
+        pageSize: 5
+      })
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const candidates = (data.places || []).filter(
+      p => typeof p?.location?.latitude === 'number' && typeof p?.location?.longitude === 'number'
+    );
+    if (!candidates.length) return null;
+
+    const normRegion = normalizeGeoString(target.region);
+    const normCity = normalizeGeoString(target.city);
+
+    let best = null;
+    if (target.cap) {
+      best =
+        candidates.find(p => {
+          const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
+          return (p.types || []).includes('postal_code') && parts.cap === target.cap;
+        }) ||
+        candidates.find(p => {
+          const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
+          return parts.cap === target.cap;
+        }) ||
+        candidates.find(p => {
+          const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
+          return parts.cap && parts.cap.slice(0, 3) === target.cap.slice(0, 3);
+        });
+    } else if (target.city) {
+      best =
+        candidates.find(p => {
+          const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
+          const isLocality =
+            (p.types || []).includes('locality') || (p.types || []).includes('administrative_area_level_3');
+          const regionOk = !normRegion || normalizeGeoString(parts.region) === normRegion;
+          return isLocality && regionOk;
+        }) ||
+        candidates.find(p => {
+          const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
+          const regionOk = !normRegion || normalizeGeoString(parts.region) === normRegion;
+          return normalizeGeoString(parts.city).includes(normCity) && regionOk;
+        }) ||
+        candidates[0];
+    }
+
+    if (!best) return null;
+    const parts = extractAddressParts(best.addressComponents, best.formattedAddress);
+    return {
+      center: {
+        lat: best.location.latitude,
+        lng: best.location.longitude
+      },
+      viewport: best.viewport || null,
+      city: parts.city || target.city || '',
+      province: parts.province || '',
+      region: parts.region || target.region || '',
+      cap: parts.cap || target.cap || ''
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function searchPlacesForTarget({
@@ -94,10 +256,38 @@ async function searchPlacesForTarget({
   displayCategoryLabel,
   googleType = null,
   strictCategory = false,
+  strictCapFilter = false,
   target,
   maxPerTarget = 20
 }) {
-  const textQuery = `${categoryQuery} ${target.querySuffix || ''} Italia`.trim();
+  // Arricchisci la query testuale con il comune/provincia reale del CAP (es. "Pizzeria 31031 Caerano di San Marco TV Italia")
+  const suffixTokens = [];
+  const pushUnique = val => {
+    const clean = String(val || '').trim();
+    if (!clean) return;
+    if (!suffixTokens.some(t => t.toLowerCase() === clean.toLowerCase())) {
+      suffixTokens.push(clean);
+    }
+  };
+
+  if (target.cap) pushUnique(target.cap);
+  if (target.resolved?.city) pushUnique(target.resolved.city);
+  else if (target.city) pushUnique(target.city);
+  if (target.resolved?.province) pushUnique(target.resolved.province);
+  if (target.resolved?.region) pushUnique(target.resolved.region);
+  else if (target.region) pushUnique(target.region);
+
+  const textQuery = `${categoryQuery} ${suffixTokens.join(' ')} Italia`.replace(/\s+/g, ' ').trim();
+
+  // Bounding box geografico RIGIDO per impedire risultati fuori zona (es. Roma 00xxx)
+  let locationRestriction = null;
+  if (target.resolved?.center) {
+    const radiusKm = target.cap ? (strictCapFilter ? 9 : 18) : 22;
+    locationRestriction = {
+      rectangle: buildBoundingRectangle(target.resolved.center, radiusKm, target.resolved.viewport)
+    };
+  }
+
   const collected = [];
   let pageToken = null;
   let useGoogleType = Boolean(googleType);
@@ -109,6 +299,9 @@ async function searchPlacesForTarget({
       regionCode: 'IT',
       pageSize: Math.min(20, maxPerTarget - collected.length)
     };
+    if (locationRestriction) {
+      payload.locationRestriction = locationRestriction;
+    }
     if (useGoogleType && googleType) {
       payload.includedType = googleType;
       if (strictCategory) {
@@ -158,7 +351,7 @@ async function searchPlacesForTarget({
 
     for (const p of places) {
       if (p.businessStatus === 'CLOSED_PERMANENTLY') continue;
-      const parts = extractAddressParts(p.addressComponents);
+      const parts = extractAddressParts(p.addressComponents, p.formattedAddress);
       const rawWebsite = String(p.websiteUri || '').trim();
       const socialPlatform = detectSocialPlatform(rawWebsite);
 
@@ -169,15 +362,18 @@ async function searchPlacesForTarget({
         category: p.primaryTypeDisplayName?.text || displayCategoryLabel || categoryQuery,
         primaryType: p.primaryType || '',
         address: p.formattedAddress || '',
-        cap: parts.cap || target.cap || '',
-        city: parts.city || target.city || '',
+        // Mai forzare target.cap / target.region se Google non li ha restituiti: preserva sempre i dati geografici reali!
+        cap: parts.cap || '',
+        city: parts.city || '',
         province: parts.province || '',
-        region: parts.region || target.region || '',
+        region: parts.region || '',
         phone: p.nationalPhoneNumber || p.internationalPhoneNumber || '',
         website: socialPlatform ? rawWebsite : rawWebsite, // Manteniamo anche il link social così l'audit lo rileva come "Solo pagina social" (100/100)!
         googleMapsUrl: p.googleMapsUri || '',
         rating: typeof p.rating === 'number' ? p.rating : null,
-        ratingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : null
+        ratingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
+        _lat: typeof p.location?.latitude === 'number' ? p.location.latitude : null,
+        _lng: typeof p.location?.longitude === 'number' ? p.location.longitude : null
       });
     }
 
@@ -206,23 +402,34 @@ export async function discoverBusinesses({
   }
 
   const caps = parseCapsInput(capsText);
+  const cleanRegion = String(region || '').trim();
+  const cleanCity = String(city || '').trim();
   const targets = [];
 
   if (caps.length > 0) {
     for (const cap of caps.slice(0, 12)) {
-      targets.push({ cap, region, querySuffix: `${cap} ${region}`.trim() });
+      targets.push({ cap, city: cleanCity, region: cleanRegion });
     }
-  } else if (city && city.trim()) {
-    targets.push({ city: city.trim(), region, querySuffix: `${city.trim()} ${region}`.trim() });
-  } else if (region && region.trim()) {
-    targets.push({ region: region.trim(), querySuffix: region.trim() });
-    const sampleCaps = FALLBACK_REGION_CAPS[region.trim()] || [];
+  } else if (cleanCity) {
+    targets.push({ city: cleanCity, region: cleanRegion });
+  } else if (cleanRegion) {
+    targets.push({ region: cleanRegion });
+    const sampleCaps = FALLBACK_REGION_CAPS[cleanRegion] || [];
     for (const c of sampleCaps.slice(0, 4)) {
-      targets.push({ cap: c, region: region.trim(), querySuffix: `${c} ${region.trim()}` });
+      targets.push({ cap: c, region: cleanRegion });
     }
   } else {
     throw new Error('Specifica almeno una Regione, una Città o uno o più CAP.');
   }
+
+  // Pre-risolvi coordinate geografiche reali per tutti i target CAP o Città (in parallelo)
+  await Promise.all(
+    targets.map(async target => {
+      if (target.cap || target.city) {
+        target.resolved = await resolveTargetLocation({ apiKey, target });
+      }
+    })
+  );
 
   let effectiveQuery = String(categoryQuery || '').trim();
   if (companiesOnly) {
@@ -234,6 +441,9 @@ export async function discoverBusinesses({
     .map(k => k.trim().toLowerCase())
     .filter(Boolean);
   const capSet = new Set(caps);
+  const capFirstDigits = new Set(caps.map(c => c[0]));
+  const requestedHasRomeCap = caps.some(c => c.startsWith('00'));
+  const normRequestedRegion = normalizeGeoString(cleanRegion);
 
   const seen = new Set();
   const results = [];
@@ -247,18 +457,59 @@ export async function discoverBusinesses({
       displayCategoryLabel: String(categoryQuery || '').trim(),
       googleType,
       strictCategory,
+      strictCapFilter,
       target,
       maxPerTarget: perTarget
     });
+
+    const targetCenter = target.resolved?.center || null;
+    const normTargetRegion = normalizeGeoString(target.resolved?.region || cleanRegion);
+    const maxDistKm = target.cap ? (strictCapFilter ? 15 : 30) : 45;
+
     for (const item of batch) {
       if (!item.placeId || seen.has(item.placeId)) continue;
+
+      // 1) Filtro CAP esatto se richiesto dall'utente
       if (strictCapFilter && capSet.size > 0 && !capSet.has(item.cap)) continue;
+
+      // 2) Guardia geografica per distanza reale (Haversine) dal centro del CAP/Città risolto
+      let distKm = null;
+      if (targetCenter && item._lat !== null && item._lng !== null) {
+        distKm = haversineKm(targetCenter.lat, targetCenter.lng, item._lat, item._lng);
+        if (distKm > maxDistKm) continue;
+      }
+
+      // 3) Guardia Regione esplicita selezionata dall'utente
+      if (normRequestedRegion && item.region) {
+        const normItemReg = normalizeGeoString(item.region);
+        if (normItemReg && normItemReg !== normRequestedRegion) continue;
+      }
+
+      // 4) Guardia anti-Roma / fuori area quando si cercano CAP (anche senza strictCapFilter)
+      if (caps.length > 0) {
+        // Se la regione del risultato differisce da quella del CAP risolto ed è oltre 20 km (es. Roma/Lazio per un CAP del Veneto), scarta!
+        if (normTargetRegion && item.region) {
+          const normItemReg = normalizeGeoString(item.region);
+          if (normItemReg && normItemReg !== normTargetRegion && (distKm === null || distKm > 20)) {
+            continue;
+          }
+        }
+        // Fallback di sicurezza nel caso raro in cui il geocoding del CAP non fosse riuscito
+        if (!targetCenter && item.cap && /^\d{5}$/.test(item.cap)) {
+          if (!requestedHasRomeCap && item.cap.startsWith('00')) continue;
+          if (!capFirstDigits.has(item.cap[0])) continue;
+        }
+      }
+
+      // 5) Esclusioni per parole chiave
       if (excluded.length > 0) {
         const hay = `${item.name} ${item.category}`.toLowerCase();
         if (excluded.some(ex => hay.includes(ex))) continue;
       }
+
       seen.add(item.placeId);
-      results.push(item);
+      const { _lat, _lng, ...cleanItem } = item;
+      results.push(cleanItem);
       if (results.length >= maxResults) break;
     }
   }
