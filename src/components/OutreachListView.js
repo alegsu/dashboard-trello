@@ -240,117 +240,68 @@ export default function OutreachListView({
   };
 
   const tabs = [
-    { id: 'ACTIVE_ALL', label: '📋 Attive', count: counts.activeAll },
-    { id: 'REPLIED', label: '💬 Risposte', count: counts.replied, highlight: counts.replied > 0 ? '#10b981' : null },
-    { id: 'SENT', label: '⏳ In Attesa', count: counts.sent },
-    { id: 'DECLINED', label: '🚫 Rifiutate / Errori', count: counts.declined },
-    { id: 'ARCHIVED', label: '📦 Archiviate', count: counts.archived }
+    { id: 'ACTIVE_ALL', label: 'Attive', count: counts.activeAll },
+    { id: 'REPLIED', label: 'Risposte', count: counts.replied, highlight: counts.replied > 0 ? '#10b981' : null },
+    { id: 'SENT', label: 'In attesa', count: counts.sent },
+    { id: 'DECLINED', label: 'Rifiutate / Errori', count: counts.declined },
+    { id: 'ARCHIVED', label: 'Archiviate', count: counts.archived }
   ];
 
   const isArchivedTab = activeTab === 'ARCHIVED';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-      {/* Unified Sub-Header: Segmented Tabs + Search + Actions */}
-      <div style={{ padding: '0.75rem 1.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.7rem' }}>
-          {/* Status / Archive Segmented Tabs */}
-          <div style={{ display: 'inline-flex', background: 'var(--bg-primary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-color)', gap: '3px', flexWrap: 'wrap' }}>
-            {tabs.map(t => {
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleTabChange(t.id)}
-                  style={{
-                    padding: '0.38rem 0.75rem',
-                    borderRadius: '6px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: active ? 700 : 600,
-                    fontSize: '0.79rem',
-                    background: active ? (t.highlight || workspaceColor) : 'transparent',
-                    color: active ? '#ffffff' : 'var(--text-secondary)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    transition: 'background 0.15s ease'
-                  }}
-                >
-                  <span>{t.label}</span>
-                  <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '10px', background: active ? 'rgba(0,0,0,0.22)' : 'var(--bg-secondary)', color: active ? '#fff' : (t.highlight || 'var(--text-secondary)') }}>
-                    {t.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Primary Right Actions */}
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              disabled={checkingReplies}
-              onClick={handleCheckReplies}
-              style={{
-                padding: '0.42rem 0.85rem',
-                borderRadius: '7px',
-                border: 'none',
-                background: workspaceColor,
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.79rem',
-                cursor: checkingReplies ? 'wait' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <RefreshCw size={13} /> {checkingReplies ? 'Controllo IMAP…' : 'Controlla Risposte'}
-            </button>
-
-            {filteredEmails.length > 0 && (
+      {/* Compact Unified Sub-Header: Tabs + Search + Actions */}
+      <div style={{ padding: '0.42rem 1.25rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+        {/* Clean Status / Archive Tabs */}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flexWrap: 'wrap' }}>
+          {tabs.map(t => {
+            const active = activeTab === t.id;
+            return (
               <button
+                key={t.id}
                 type="button"
-                onClick={handleExportExcel}
+                onClick={() => handleTabChange(t.id)}
                 style={{
-                  padding: '0.42rem 0.78rem',
-                  borderRadius: '7px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-primary)',
-                  color: 'var(--text-primary)',
-                  fontWeight: 600,
-                  fontSize: '0.79rem',
+                  padding: '0.3rem 0.65rem',
+                  borderRadius: '6px',
+                  border: active ? `1px solid ${(t.highlight || workspaceColor)}55` : '1px solid transparent',
                   cursor: 'pointer',
+                  fontWeight: active ? 700 : 500,
+                  fontSize: '0.76rem',
+                  background: active ? `${(t.highlight || workspaceColor)}1c` : 'transparent',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px'
                 }}
               >
-                <Download size={13} /> Excel
+                <span>{t.label}</span>
+                <span style={{ fontSize: '0.67rem', padding: '0px 5px', borderRadius: '4px', background: 'var(--bg-secondary)', color: active ? 'var(--text-primary)' : (t.highlight || 'var(--text-secondary)'), border: '1px solid var(--border-color)' }}>
+                  {t.count}
+                </span>
               </button>
-            )}
-          </div>
+            );
+          })}
         </div>
 
-        {/* Row 2: Search, Date Filter & Quick Archive Tools */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+        {/* Right: Search, Date Filter, Archive & IMAP */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-            <Search size={13} style={{ position: 'absolute', left: '9px', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
+            <Search size={12} style={{ position: 'absolute', left: '8px', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cerca attività, email, oggetto…"
+              placeholder="Cerca attività, email…"
               style={{
-                padding: '0.38rem 0.65rem 0.38rem 1.85rem',
-                borderRadius: '6px',
+                padding: '0.28rem 0.55rem 0.28rem 1.7rem',
+                borderRadius: '5px',
                 border: '1px solid var(--border-color)',
-                background: 'var(--bg-primary)',
+                background: 'var(--bg-secondary)',
                 color: 'var(--text-primary)',
-                fontSize: '0.79rem',
-                width: '220px'
+                fontSize: '0.75rem',
+                width: '170px'
               }}
             />
           </div>
@@ -359,99 +310,140 @@ export default function OutreachListView({
             value={ageFilter}
             onChange={(e) => setAgeFilter(e.target.value)}
             style={{
-              padding: '0.38rem 0.6rem',
-              borderRadius: '6px',
+              padding: '0.28rem 0.45rem',
+              borderRadius: '5px',
               border: ageFilter !== 'ALL' ? `1px solid ${workspaceColor}` : '1px solid var(--border-color)',
-              background: 'var(--bg-primary)',
+              background: 'var(--bg-secondary)',
               color: 'var(--text-primary)',
-              fontSize: '0.79rem'
+              fontSize: '0.75rem'
             }}
           >
-            <option value="ALL">📅 Tutte le date</option>
+            <option value="ALL">Data: Tutte</option>
             <option value="LAST_7">Ultimi 7 giorni</option>
             <option value="LAST_30">Ultimi 30 giorni</option>
-            <option value="OLDER_14">Più vecchie di 14 giorni</option>
-            <option value="OLDER_30">Più vecchie di 30 giorni</option>
+            <option value="OLDER_14">Oltre 14 giorni</option>
+            <option value="OLDER_30">Oltre 30 giorni</option>
           </select>
 
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            {selectedIds.length > 0 && (
-              <button
-                type="button"
-                disabled={archiving}
-                onClick={() => handleArchiveAction({ ids: selectedIds, archived: !isArchivedTab })}
-                style={{
-                  padding: '0.38rem 0.78rem',
-                  borderRadius: '6px',
-                  border: `1px solid ${isArchivedTab ? '#10b981' : '#f59e0b'}`,
-                  background: isArchivedTab ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.14)',
-                  color: isArchivedTab ? '#34d399' : '#fbbf24',
-                  fontWeight: 700,
-                  fontSize: '0.77rem',
-                  cursor: archiving ? 'wait' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}
-              >
-                {isArchivedTab ? <ArchiveRestore size={13} /> : <Archive size={13} />}
-                {isArchivedTab ? `Ripristina (${selectedIds.length})` : `Nascondi / Archivia (${selectedIds.length})`}
-              </button>
-            )}
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={() => handleArchiveAction({ ids: selectedIds, archived: !isArchivedTab })}
+              style={{
+                padding: '0.28rem 0.65rem',
+                borderRadius: '5px',
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
+                color: isArchivedTab ? '#34d399' : '#fbbf24',
+                fontWeight: 600,
+                fontSize: '0.74rem',
+                cursor: archiving ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              {isArchivedTab ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+              {isArchivedTab ? `Ripristina (${selectedIds.length})` : `Archivia (${selectedIds.length})`}
+            </button>
+          )}
 
-            {!isArchivedTab && counts.olderThan14Active > 0 && (
-              <button
-                type="button"
-                disabled={archiving}
-                onClick={() =>
-                  handleArchiveAction({
-                    olderThanDays: 14,
-                    statusTarget: 'SENT',
-                    archived: true,
-                    confirmMsg: `Archiviare e nascondere le mail "In attesa" più vecchie di 14 giorni? Potrai sempre rivederle nella scheda Archiviate.`
-                  })
-                }
-                style={{
-                  padding: '0.38rem 0.75rem',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-primary)',
-                  color: 'var(--text-secondary)',
-                  fontWeight: 600,
-                  fontSize: '0.76rem',
-                  cursor: archiving ? 'wait' : 'pointer'
-                }}
-              >
-                🧹 Nascondi vecchie (&gt;14gg)
-              </button>
-            )}
+          {!isArchivedTab && counts.olderThan14Active > 0 && (
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={() =>
+                handleArchiveAction({
+                  olderThanDays: 14,
+                  statusTarget: 'SENT',
+                  archived: true,
+                  confirmMsg: `Archiviare le mail "In attesa" più vecchie di 14 giorni? Potrai sempre rivederle nella scheda Archiviate.`
+                })
+              }
+              style={{
+                padding: '0.28rem 0.6rem',
+                borderRadius: '5px',
+                border: '1px solid var(--border-color)',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontWeight: 500,
+                fontSize: '0.74rem',
+                cursor: archiving ? 'wait' : 'pointer'
+              }}
+            >
+              Archivia &gt;14gg
+            </button>
+          )}
 
-            {activeTab === 'DECLINED' && counts.declined > 0 && (
-              <button
-                type="button"
-                disabled={archiving}
-                onClick={() =>
-                  handleArchiveAction({
-                    statusTarget: 'DECLINED',
-                    archived: true,
-                    confirmMsg: `Archiviare tutti i "Click NO"? Potrai sempre consultarli nella scheda Archiviate.`
-                  })
-                }
-                style={{
-                  padding: '0.38rem 0.75rem',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-color)',
-                  background: 'var(--bg-primary)',
-                  color: 'var(--text-secondary)',
-                  fontWeight: 600,
-                  fontSize: '0.76rem',
-                  cursor: archiving ? 'wait' : 'pointer'
-                }}
-              >
-                📦 Archivia tutti i NO
-              </button>
-            )}
-          </div>
+          {activeTab === 'DECLINED' && counts.declined > 0 && (
+            <button
+              type="button"
+              disabled={archiving}
+              onClick={() =>
+                handleArchiveAction({
+                  statusTarget: 'DECLINED',
+                  archived: true,
+                  confirmMsg: `Archiviare tutti i "Click NO"?`
+                })
+              }
+              style={{
+                padding: '0.28rem 0.6rem',
+                borderRadius: '5px',
+                border: '1px solid var(--border-color)',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontWeight: 500,
+                fontSize: '0.74rem',
+                cursor: archiving ? 'wait' : 'pointer'
+              }}
+            >
+              Archivia NO
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={checkingReplies}
+            onClick={handleCheckReplies}
+            style={{
+              padding: '0.3rem 0.7rem',
+              borderRadius: '5px',
+              border: 'none',
+              background: workspaceColor,
+              color: '#fff',
+              fontWeight: 600,
+              fontSize: '0.75rem',
+              cursor: checkingReplies ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px'
+            }}
+          >
+            <RefreshCw size={12} /> {checkingReplies ? 'Controllo…' : 'Controlla risposte'}
+          </button>
+
+          {filteredEmails.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              style={{
+                padding: '0.28rem 0.6rem',
+                borderRadius: '5px',
+                border: '1px solid var(--border-color)',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: '0.74rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <Download size={12} /> Excel
+            </button>
+          )}
         </div>
       </div>
 

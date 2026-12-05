@@ -474,86 +474,61 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-primary)' }}>
-      {/* Unified Commerciale Header & Logical Funnel Navigation */}
-      <div style={{ padding: '0.85rem 1.8rem', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.9rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.1rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.2px' }}>
-                {crmSubTab === 'analyzer'
-                  ? '🔬 Ricerca & Analisi Web'
-                  : crmSubTab === 'opportunities'
-                    ? '🎯 Opportunità'
-                    : crmSubTab === 'outreach'
-                      ? '📬 Mail Sitoh!'
-                      : crmSubTab === 'calendar'
-                        ? '📆 Appuntamenti'
-                        : '🤝 Pipeline Commerciale'}
-              </h1>
-
-              {/* Active Workspace Scope Pill / Switcher */}
-              <div
+      {/* Compact Single-Line Commerciale Top Bar (44px) */}
+      <div style={{ padding: '0.45rem 1.25rem', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {/* Subtle Workspace Scope Switcher */}
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.24rem 0.6rem',
+              borderRadius: '6px',
+              background: 'var(--bg-primary)',
+              border: '1px solid var(--border-color)',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              color: 'var(--text-primary)'
+            }}
+            title="Spazio commerciale attivo"
+          >
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: workspaceColor, flexShrink: 0 }} />
+            {workspaceOptions.length > 1 && onSelectBoard ? (
+              <select
+                value={activeBoard?.id || workspaceOptions[0]?.boardId || ''}
+                onChange={(e) => onSelectBoard(e.target.value)}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.18rem 0.6rem',
-                  borderRadius: '999px',
-                  background: `${workspaceColor}1c`,
-                  border: `1px solid ${workspaceColor}55`,
-                  color: workspaceColor,
-                  fontSize: '0.75rem',
-                  fontWeight: 700
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  outline: 'none'
                 }}
-                title="I dati commerciali sono isolati per spazio di lavoro"
               >
-                <span>🏢</span>
-                {workspaceOptions.length > 1 && onSelectBoard ? (
-                  <select
-                    value={activeBoard?.id || workspaceOptions[0]?.boardId || ''}
-                    onChange={(e) => onSelectBoard(e.target.value)}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: workspaceColor,
-                      fontWeight: 800,
-                      fontSize: '0.75rem',
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    {workspaceOptions.map(opt => (
-                      <option key={opt.boardId} value={opt.boardId} style={{ background: '#0f172a', color: '#fff' }}>
-                        {opt.workspace}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span>{activeWorkspace}</span>
-                )}
-              </div>
-            </div>
-            <p style={{ margin: '0.18rem 0 0 0', fontSize: '0.77rem', color: 'var(--text-secondary)' }}>
-              {crmSubTab === 'analyzer'
-                ? `1. Trova attività su Google Places, recupera le email e analizza i siti (${activeWorkspace}).`
-                : crmSubTab === 'opportunities'
-                  ? `2. Qualifica le migliori opportunità di ${activeWorkspace} e spostale in Pipeline.`
-                  : crmSubTab === 'outreach'
-                    ? `3. Gestisci le email inviate, le risposte IMAP e archivia le mail vecchie (${activeWorkspace}).`
-                    : crmSubTab === 'calendar'
-                      ? `Calendario call, appuntamenti e reminder commerciali (${activeWorkspace}).`
-                      : `Gestisci trattative e follow-up per colonna — i più vecchi sempre in alto (${activeWorkspace}).`}
-            </p>
+                {workspaceOptions.map(opt => (
+                  <option key={opt.boardId} value={opt.boardId} style={{ background: '#0f172a', color: '#fff' }}>
+                    {opt.workspace}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>{activeWorkspace}</span>
+            )}
           </div>
 
-          {/* Unified Funnel Sub-Tab Switcher (Logical Left-to-Right Order & Consistent Active Style) */}
-          <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '3px', borderRadius: '9px', border: '1px solid var(--border-color)', gap: '3px', flexWrap: 'wrap' }}>
+          <span style={{ width: 1, height: 18, background: 'var(--border-color)' }} />
+
+          {/* Clean Monochrome-Base Funnel Tabs */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flexWrap: 'wrap' }}>
             {[
-              { id: 'analyzer', label: '🔬 Ricerca & Analisi', count: null },
-              { id: 'opportunities', label: '🎯 Opportunità', count: activeOpportunitiesCount },
-              ...(isSitohWorkspace ? [{ id: 'outreach', label: '📬 Mail Sitoh!', count: activeOutreachCount }] : []),
-              { id: 'pipeline', label: '🤝 Pipeline', count: leads.length },
-              { id: 'calendar', label: '📆 Appuntamenti', count: upcomingAppointmentsCount }
+              { id: 'analyzer', label: 'Ricerca & Analisi', count: null },
+              { id: 'opportunities', label: 'Opportunità', count: activeOpportunitiesCount },
+              ...(isSitohWorkspace ? [{ id: 'outreach', label: 'Mail Sitoh!', count: activeOutreachCount }] : []),
+              { id: 'pipeline', label: 'Pipeline', count: leads.length },
+              { id: 'calendar', label: 'Appuntamenti', count: upcomingAppointmentsCount }
             ].map(tab => {
               const isActive = crmSubTab === tab.id;
               return (
@@ -562,29 +537,32 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                   type="button"
                   onClick={() => setCrmSubTab(tab.id)}
                   style={{
-                    padding: '0.4rem 0.82rem',
+                    padding: '0.32rem 0.7rem',
                     borderRadius: '6px',
-                    border: 'none',
+                    border: isActive ? `1px solid ${workspaceColor}55` : '1px solid transparent',
                     cursor: 'pointer',
-                    fontWeight: isActive ? 700 : 600,
-                    fontSize: '0.8rem',
-                    background: isActive ? workspaceColor : 'transparent',
-                    color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                    fontWeight: isActive ? 700 : 500,
+                    fontSize: '0.79rem',
+                    background: isActive ? `${workspaceColor}1f` : 'transparent',
+                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    transition: 'background 0.15s ease, color 0.15s ease'
+                    transition: 'background 0.12s ease, color 0.12s ease'
                   }}
                 >
+                  {isActive && <span style={{ width: 5, height: 5, borderRadius: '50%', background: workspaceColor }} />}
                   <span>{tab.label}</span>
                   {tab.count !== null && (
                     <span
                       style={{
                         fontSize: '0.68rem',
-                        padding: '1px 6px',
-                        borderRadius: '999px',
-                        background: isActive ? 'rgba(0,0,0,0.22)' : 'var(--bg-primary)',
-                        color: isActive ? '#ffffff' : 'var(--text-secondary)'
+                        fontWeight: 600,
+                        padding: '0px 5px',
+                        borderRadius: '4px',
+                        background: 'var(--bg-primary)',
+                        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        border: '1px solid var(--border-color)'
                       }}
                     >
                       {tab.count}
@@ -597,27 +575,27 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
         </div>
 
         {(crmSubTab === 'pipeline' || crmSubTab === 'calendar') && (
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
             {crmSubTab === 'pipeline' && (
               <button
                 type="button"
                 onClick={() => setShowStageManager(true)}
                 style={{
-                  padding: '0.42rem 0.8rem',
-                  background: 'var(--bg-secondary)',
+                  padding: '0.32rem 0.68rem',
+                  background: 'var(--bg-primary)',
                   border: '1px solid var(--border-color)',
-                  color: 'var(--text-primary)',
-                  borderRadius: '7px',
+                  color: 'var(--text-secondary)',
+                  borderRadius: '6px',
                   cursor: 'pointer',
                   fontWeight: 600,
-                  fontSize: '0.79rem',
+                  fontSize: '0.76rem',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.35rem'
+                  gap: '5px'
                 }}
-                title="Aggiungi, rinomina, riordina colonne e imposta i timer di ricontatto"
+                title="Gestisci colonne e timer SLA"
               >
-                <Settings size={13} /> Colonne &amp; Timer
+                <Settings size={13} /> Colonne
               </button>
             )}
 
@@ -625,14 +603,14 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
               type="button"
               onClick={() => setEditingLead({ brand: activeWorkspace, status: effectiveStages[0]?.slug || 'LEAD' })}
               style={{
-                padding: '0.44rem 0.9rem',
+                padding: '0.34rem 0.78rem',
                 background: workspaceColor,
                 border: 'none',
                 color: '#ffffff',
-                borderRadius: '7px',
+                borderRadius: '6px',
                 cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: '0.8rem'
+                fontWeight: 600,
+                fontSize: '0.77rem'
               }}
             >
               + Nuovo Lead
@@ -903,29 +881,27 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
       ) : (
         /* ==================== PIPELINE KANBAN VIEW ==================== */
         <>
-          {/* Unified Pipeline Toolbar & KPI Strip */}
-          <div style={{ padding: '0.7rem 1.8rem', display: 'flex', gap: '0.65rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.78rem', padding: '0.35rem 0.72rem', background: 'var(--bg-primary)', borderRadius: '7px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
-                Totale: <strong style={{ color: 'var(--text-primary)' }}>{leads.length}</strong>
-              </span>
+          {/* Compact Single-Row Pipeline Filter Bar */}
+          <div style={{ padding: '0.42rem 1.25rem', display: 'flex', gap: '0.6rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border-color)', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              <span><strong style={{ color: 'var(--text-primary)' }}>{leads.length}</strong> lead</span>
 
               <button
                 type="button"
                 onClick={() => setOnlyOverdueFilter(prev => !prev)}
                 style={{
-                  padding: '0.35rem 0.72rem',
-                  background: onlyOverdueFilter ? 'rgba(239, 68, 68, 0.2)' : 'var(--bg-primary)',
-                  borderRadius: '7px',
-                  border: onlyOverdueFilter ? '1px solid #ef4444' : '1px solid var(--border-color)',
+                  padding: '2px 8px',
+                  background: onlyOverdueFilter ? 'rgba(239, 68, 68, 0.16)' : 'transparent',
+                  borderRadius: '5px',
+                  border: onlyOverdueFilter ? '1px solid rgba(239,68,68,0.5)' : '1px solid var(--border-color)',
                   color: overdueCount > 0 ? '#f87171' : 'var(--text-secondary)',
                   cursor: 'pointer',
-                  fontSize: '0.78rem',
-                  fontWeight: 700
+                  fontSize: '0.75rem',
+                  fontWeight: 600
                 }}
-                title="Filtra solo i lead il cui timer di colonna ha raggiunto la soglia di ricontatto"
+                title="Filtra solo i lead che hanno superato il timer di colonna"
               >
-                🔥 Da Ricontattare: <strong>{overdueCount}</strong> {onlyOverdueFilter ? '✓' : ''}
+                Da ricontattare: {overdueCount}
               </button>
 
               {isSitohWorkspace && (
@@ -934,48 +910,46 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                     type="button"
                     onClick={() => setOutreachFilter(prev => (prev === 'CONTACTED' ? 'ALL' : 'CONTACTED'))}
                     style={{
-                      padding: '0.35rem 0.72rem',
-                      background: outreachFilter === 'CONTACTED' ? 'rgba(56, 189, 248, 0.2)' : 'var(--bg-primary)',
-                      borderRadius: '7px',
-                      border: outreachFilter === 'CONTACTED' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
-                      color: '#7dd3fc',
+                      padding: '2px 8px',
+                      background: outreachFilter === 'CONTACTED' ? 'rgba(148,163,184,0.16)' : 'transparent',
+                      borderRadius: '5px',
+                      border: outreachFilter === 'CONTACTED' ? `1px solid ${workspaceColor}` : '1px solid var(--border-color)',
+                      color: outreachFilter === 'CONTACTED' ? 'var(--text-primary)' : 'var(--text-secondary)',
                       cursor: 'pointer',
-                      fontSize: '0.78rem',
-                      fontWeight: 700
+                      fontSize: '0.75rem',
+                      fontWeight: 600
                     }}
-                    title="Filtra le attività già contattate via email"
                   >
-                    ✉️ Contattate: <strong>{outreachKpis.contacted}</strong> {outreachFilter === 'CONTACTED' ? '✓' : ''}
+                    Contattate: {outreachKpis.contacted}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setOutreachFilter(prev => (prev === 'REPLIED' ? 'ALL' : 'REPLIED'))}
                     style={{
-                      padding: '0.35rem 0.72rem',
-                      background: outreachFilter === 'REPLIED' ? 'rgba(16, 185, 129, 0.22)' : 'var(--bg-primary)',
-                      borderRadius: '7px',
-                      border: outreachFilter === 'REPLIED' ? '1px solid #10b981' : '1px solid var(--border-color)',
+                      padding: '2px 8px',
+                      background: outreachFilter === 'REPLIED' ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
+                      borderRadius: '5px',
+                      border: outreachFilter === 'REPLIED' ? '1px solid rgba(16,185,129,0.5)' : '1px solid var(--border-color)',
                       color: outreachKpis.replied > 0 ? '#34d399' : 'var(--text-secondary)',
                       cursor: 'pointer',
-                      fontSize: '0.78rem',
-                      fontWeight: 700
+                      fontSize: '0.75rem',
+                      fontWeight: 600
                     }}
-                    title="Filtra le attività che hanno risposto alla mail"
                   >
-                    💬 Risposte: <strong>{outreachKpis.replied}</strong> {outreachFilter === 'REPLIED' ? '✓' : ''}
+                    Risposte: {outreachKpis.replied}
                   </button>
                 </>
               )}
             </div>
 
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <input
                 type="text"
                 value={searchFilter}
                 onChange={e => setSearchFilter(e.target.value)}
-                placeholder="Cerca azienda, email, fonte…"
-                style={{ fontFamily: 'inherit', padding: '0.38rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.79rem', width: '185px' }}
+                placeholder="Cerca azienda, email…"
+                style={{ fontFamily: 'inherit', padding: '0.3rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.76rem', width: '175px' }}
               />
 
               {isSitohWorkspace && (
@@ -984,28 +958,28 @@ export default function CRMTab({ users = [], currentUser, activeBoard, boards = 
                   onChange={e => setOutreachFilter(e.target.value)}
                   style={{
                     fontFamily: 'inherit',
-                    padding: '0.38rem 0.6rem',
+                    padding: '0.3rem 0.55rem',
                     borderRadius: '6px',
                     border: outreachFilter !== 'ALL' ? `1px solid ${workspaceColor}` : '1px solid var(--border-color)',
-                    background: 'var(--bg-primary)',
+                    background: 'var(--bg-secondary)',
                     color: 'var(--text-primary)',
-                    fontSize: '0.79rem'
+                    fontSize: '0.76rem'
                   }}
                 >
-                  <option value="ALL">📬 Tutte le mail</option>
-                  <option value="CONTACTED">✉️ Contattate ({outreachKpis.contacted})</option>
-                  <option value="REPLIED">💬 Con Risposta ({outreachKpis.replied})</option>
-                  <option value="DECLINED">🚫 Click NO ({outreachKpis.declined})</option>
-                  <option value="NOT_CONTACTED">🆕 Non contattate via mail</option>
+                  <option value="ALL">Stato mail: Tutti</option>
+                  <option value="CONTACTED">Contattate ({outreachKpis.contacted})</option>
+                  <option value="REPLIED">Con risposta ({outreachKpis.replied})</option>
+                  <option value="DECLINED">Click NO ({outreachKpis.declined})</option>
+                  <option value="NOT_CONTACTED">Non contattate</option>
                 </select>
               )}
 
               <select
                 value={userFilter}
                 onChange={e => setUserFilter(e.target.value)}
-                style={{ fontFamily: 'inherit', padding: '0.38rem 0.6rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.79rem' }}
+                style={{ fontFamily: 'inherit', padding: '0.3rem 0.55rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.76rem' }}
               >
-                <option value="ALL">Tutti i Commerciali</option>
+                <option value="ALL">Tutti i commerciali</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>{u.name}</option>
                 ))}

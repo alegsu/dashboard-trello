@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>📐 v2.71.0 — Interfaccia Commerciale Compatta, Professionale &amp; Massima Altezza Tabella</h4>
+                <ul style={noteUlStyle}>
+                  <li>📏 <strong>+200px di Spazio Verticale per le Liste:</strong> Barra Commerciale compattata su una sola riga (44px), pannelli <em>Analizza sito</em> e <em>Ricerca Places</em> richiusi di default (si aprono solo al click), barra selezione multipla che sostituisce sul posto la barra filtri senza spingere giù la tabella e intestazioni tabella fisse (<code>sticky</code>).</li>
+                  <li>🎯 <strong>Estetica B2B Pulita (Stop Effetto &quot;Albero di Natale&quot;):</strong> Rimossi i blocchi multicolor e le emoji superflue dalle toolbar; palette sobria e leggibile dove il colore evidenzia solo i dati utili (score, semafori audit, stato contatto e unica azione primaria per barra).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛡️ v2.70.3 — Evidenza Anti-Doppione &amp; Filtro &quot;Già Contattati / Non Contattati&quot; in LWA</h4>
                 <ul style={noteUlStyle}>
                   <li>✅ <strong>Evidenza Immediata sulle Righe Già Contattate (anche tra ricerche diverse!):</strong> Ogni attività già raggiunta via mail — riconosciuta per ID, indirizzo email o nome azienda anche in ricerche Google Places precedenti — mostra ora bordo colorato, sfondo dedicato e badge ben visibile accanto al nome (<code>✅ GIÀ CONTATTATO · DD/MM</code>, <code>💬 HA RISPOSTO</code>, <code>🚫 CLICK NO</code>).</li>

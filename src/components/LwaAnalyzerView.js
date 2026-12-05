@@ -98,8 +98,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [quickError, setQuickError] = useState('');
   const [updatingDesignId, setUpdatingDesignId] = useState(null);
 
-  // Places Discovery Form
-  const [showDiscoveryPanel, setShowDiscoveryPanel] = useState(false);
+  // Collapsible Search Panels (default null = massimo spazio verticale alla tabella!)
+  const [activeSearchPanel, setActiveSearchPanel] = useState(null); // null | 'quick' | 'places'
   const [discCategory, setDiscCategory] = useState('');
   const [discGoogleType, setDiscGoogleType] = useState(null);
   const [discStrictCategory, setDiscStrictCategory] = useState(false);
@@ -326,7 +326,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       setActiveCampaign(camp);
       setLeads(initialLeads);
       setSelectedIds([]);
-      setShowDiscoveryPanel(false);
+      setActiveSearchPanel(null);
 
       if (initialLeads.length === 0) {
         setDiscRunning(false);
@@ -806,106 +806,195 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {/* TOP BAR: Unified 2-Mode Search Switcher + Clean Contextual Settings */}
-      <div style={{ padding: '0.75rem 1.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.6rem' }}>
-          {/* Clean 2-Mode Segmented Toggle */}
-          <div style={{ display: 'inline-flex', background: 'var(--bg-primary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-color)', gap: '3px' }}>
+      {/* COMPACT TOP ACTION BAR (38px — Search panels stay collapsed until requested!) */}
+      <div style={{ padding: '0.42rem 1.25rem', background: 'var(--bg-primary)', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          {/* Left: Collapsible Search Triggers + Quiet Inline Summary */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={() => setShowDiscoveryPanel(false)}
+              onClick={() => setActiveSearchPanel(p => (p === 'quick' ? null : 'quick'))}
               style={{
-                padding: '0.36rem 0.78rem',
+                padding: '0.3rem 0.68rem',
                 borderRadius: '6px',
-                border: 'none',
-                background: !showDiscoveryPanel ? 'var(--accent-primary)' : 'transparent',
-                color: !showDiscoveryPanel ? '#0f172a' : 'var(--text-secondary)',
-                fontWeight: 700,
-                fontSize: '0.79rem',
+                border: activeSearchPanel === 'quick' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: activeSearchPanel === 'quick' ? 'rgba(161,189,207,0.16)' : 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontWeight: 600,
+                fontSize: '0.76rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
               }}
             >
-              ⚡ Analisi Singolo Sito
+              <Search size={12} /> {activeSearchPanel === 'quick' ? 'Chiudi Analisi Sito' : '+ Analizza sito'}
             </button>
+
             <button
               type="button"
-              onClick={() => setShowDiscoveryPanel(true)}
+              onClick={() => setActiveSearchPanel(p => (p === 'places' ? null : 'places'))}
               style={{
-                padding: '0.36rem 0.78rem',
+                padding: '0.3rem 0.68rem',
                 borderRadius: '6px',
-                border: 'none',
-                background: showDiscoveryPanel ? 'var(--accent-primary)' : 'transparent',
-                color: showDiscoveryPanel ? '#0f172a' : 'var(--text-secondary)',
-                fontWeight: 700,
-                fontSize: '0.79rem',
+                border: activeSearchPanel === 'places' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                background: activeSearchPanel === 'places' ? 'rgba(161,189,207,0.16)' : 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontWeight: 600,
+                fontSize: '0.76rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
               }}
             >
-              <MapPin size={13} /> Ricerca Massiva Places
+              <MapPin size={12} /> {activeSearchPanel === 'places' ? 'Chiudi Ricerca Places' : '+ Ricerca Places'}
             </button>
+
+            <span style={{ width: 1, height: 16, background: 'var(--border-color)', margin: '0 2px' }} />
+
+            {/* Quiet monochrome stats (NO Christmas tree pill boxes!) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.75rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+              <span><strong style={{ color: 'var(--text-primary)' }}>{filteredLeads.length}</strong>/{kpis.total} siti</span>
+              <span>·</span>
+              <span><strong style={{ color: 'var(--text-primary)' }}>{kpis.high}</strong> alta opp.</span>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={() => setFilterEmail(prev => (prev === 'WITH_EMAIL' ? 'ALL' : 'WITH_EMAIL'))}
+                style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.75rem', color: filterEmail === 'WITH_EMAIL' ? '#38bdf8' : 'var(--text-secondary)', fontWeight: filterEmail === 'WITH_EMAIL' ? 700 : 500, textDecoration: filterEmail === 'WITH_EMAIL' ? 'underline' : 'none' }}
+                title="Filtra solo attività con email"
+              >
+                <strong style={{ color: filterEmail === 'WITH_EMAIL' ? '#38bdf8' : 'var(--text-primary)' }}>{kpis.withEmail}</strong> email
+              </button>
+              {isSitohWorkspace && (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => setFilterContacted(prev => (prev === 'NOT_CONTACTED' ? 'CONTACTED' : prev === 'CONTACTED' ? 'ALL' : 'NOT_CONTACTED'))}
+                    style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.75rem', color: filterContacted !== 'ALL' ? '#fb923c' : 'var(--text-secondary)', fontWeight: filterContacted !== 'ALL' ? 700 : 500, textDecoration: filterContacted !== 'ALL' ? 'underline' : 'none' }}
+                    title="Clicca per alternare: Escludi contattati / Solo contattati / Tutti"
+                  >
+                    <strong style={{ color: filterContacted !== 'ALL' ? '#fb923c' : 'var(--text-primary)' }}>{kpis.contacted}</strong> contattati
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
-          {/* Right Action / Config Group */}
-          <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Right: Quiet Utilities + Single Primary CTA */}
+          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {(() => {
+              const missingEmailWebsiteIds = leads
+                .filter(l => {
+                  if (getPrimaryEmailFromLead(l)) return false;
+                  if (!l.website) return false;
+                  return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
+                })
+                .map(l => l.id);
+              if (missingEmailWebsiteIds.length === 0) return null;
+              return (
+                <button
+                  type="button"
+                  disabled={findingEmails}
+                  onClick={() => handleFindEmails(missingEmailWebsiteIds)}
+                  title="Scansiona Contatti, Privacy, Iubenda e Cloudflare sui siti senza email"
+                  style={{
+                    padding: '0.3rem 0.65rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontWeight: 600,
+                    fontSize: '0.75rem',
+                    cursor: findingEmails ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <Mail size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})` : `Recupera email (${missingEmailWebsiteIds.length})`}
+                </button>
+              );
+            })()}
+            {(() => {
+              const retryableIds = leads
+                .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
+                .map(l => l.id);
+              if (retryableIds.length === 0) return null;
+              return (
+                <button
+                  type="button"
+                  disabled={reauditing}
+                  onClick={() => handleReauditLeads(retryableIds)}
+                  title="Ri-analizza i siti marcati come non raggiungibili"
+                  style={{
+                    padding: '0.3rem 0.62rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--text-secondary)',
+                    fontWeight: 600,
+                    fontSize: '0.75rem',
+                    cursor: reauditing ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <RefreshCw size={11} /> {reauditing ? 'Analisi…' : `Riprova KO (${retryableIds.length})`}
+                </button>
+              );
+            })()}
             {isSitohWorkspace && (
               <>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOutreachModal({
-                      open: true,
-                      tab: outreachEmails.length > 0 && selectedIds.length === 0 ? 'history' : 'compose',
-                      leads: selectedIds.length > 0 ? leads.filter(l => selectedIds.includes(l.id)) : sitohReadyLeads.slice(0, 15)
-                    })
-                  }
+                  onClick={() => setOutreachModal({ open: true, tab: 'settings', leads: [] })}
                   style={{
-                    padding: '0.38rem 0.82rem',
-                    borderRadius: '7px',
-                    border: 'none',
-                    background: '#f97316',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
+                    padding: '0.3rem 0.6rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    background: 'transparent',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.75rem',
+                    fontWeight: 500,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px'
                   }}
-                  title="Invia mail HTML di presentazione Sitoh! e monitora le risposte"
+                  title="Configura Server Email SMTP/IMAP per Sitoh!"
                 >
-                  <Mail size={13} /> Mail Sitoh!
-                  {repliedOutreachCount > 0 && (
-                    <span style={{ background: 'rgba(0,0,0,0.24)', color: '#fff', borderRadius: '999px', padding: '0 6px', fontSize: '0.68rem', fontWeight: 800 }}>
-                      {repliedOutreachCount} risp.
-                    </span>
-                  )}
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: mailCfgStatus.smtpConfigured ? '#10b981' : '#f59e0b' }} />
+                  SMTP/IMAP
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOutreachModal({ open: true, tab: 'settings', leads: [] })}
+                  onClick={() =>
+                    setOutreachModal({
+                      open: true,
+                      tab: sitohReadyLeads.length > 0 || selectedIds.length > 0 ? 'compose' : 'history',
+                      leads: selectedIds.length > 0 ? leads.filter(l => selectedIds.includes(l.id)) : sitohReadyLeads.slice(0, 15)
+                    })
+                  }
                   style={{
-                    padding: '0.38rem 0.75rem',
-                    borderRadius: '7px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-primary)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.77rem',
+                    padding: '0.32rem 0.72rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: '#f97316',
+                    color: '#ffffff',
                     fontWeight: 600,
+                    fontSize: '0.76rem',
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px'
+                    gap: '5px'
                   }}
-                  title="Configura Server Email SMTP/IMAP per Sitoh!"
+                  title="Componi mail di presentazione Sitoh! ai siti idonei"
                 >
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: mailCfgStatus.smtpConfigured ? '#10b981' : '#f59e0b' }} />
-                  Server Mail
+                  <Mail size={12} /> Mail Sitoh!{sitohReadyLeads.length > 0 ? ` (${sitohReadyLeads.length})` : ''}
                 </button>
               </>
             )}
@@ -913,28 +1002,28 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               type="button"
               onClick={() => setShowApiModal(true)}
               style={{
-                padding: '0.38rem 0.75rem',
-                borderRadius: '7px',
+                padding: '0.3rem 0.58rem',
+                borderRadius: '6px',
                 border: '1px solid var(--border-color)',
-                background: 'var(--bg-primary)',
-                color: 'var(--text-primary)',
-                fontSize: '0.77rem',
-                fontWeight: 600,
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontSize: '0.75rem',
+                fontWeight: 500,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px'
+                gap: '5px'
               }}
-              title="Configura Google Places API Key per le ricerche massive"
+              title="Configura Google Places API Key"
             >
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: apiStatus.configured ? '#10b981' : '#ef4444' }} />
-              <Settings size={13} /> API Places
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: apiStatus.configured ? '#10b981' : '#ef4444' }} />
+              <Settings size={12} /> API
             </button>
           </div>
         </div>
 
-        {!showDiscoveryPanel && (
-        <form onSubmit={handleQuickAudit} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        {activeSearchPanel === 'quick' && (
+        <form onSubmit={handleQuickAudit} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.55rem', paddingTop: '0.55rem', borderTop: '1px solid var(--border-color)' }}>
           <input
             type="text"
             required
@@ -1037,12 +1126,12 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
           </button>
         </form>
         )}
-        {!showDiscoveryPanel && quickError && <div style={{ color: '#ef4444', fontSize: '0.8rem', marginTop: '0.4rem' }}>⚠️ {quickError}</div>}
+        {activeSearchPanel === 'quick' && quickError && <div style={{ color: '#ef4444', fontSize: '0.78rem', marginTop: '0.35rem' }}>{quickError}</div>}
       </div>
 
       {/* Expandable Google Places Batch Discovery Panel */}
-      {showDiscoveryPanel && (
-        <div style={{ padding: '1rem 2rem', background: 'rgba(59, 130, 246, 0.06)', borderBottom: '1px solid var(--border-color)' }}>
+      {activeSearchPanel === 'places' && (
+        <div style={{ padding: '0.75rem 1.25rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
           <form onSubmit={handleStartDiscovery} style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>🗺️ Nuova Ricerca Massiva Aziende (Google Places API)</strong>
@@ -1288,10 +1377,10 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
       {/* Main Split Area: Left History Sidebar + Right Results Table */}
       <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        {/* Left Sidebar: Storico Analisi */}
-        <aside style={{ width: '250px', flexShrink: 0, borderRight: '1px solid var(--border-color)', background: 'var(--bg-secondary)', overflowY: 'auto', padding: '0.9rem' }}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '0.6rem', letterSpacing: '0.5px' }}>
-            Archivio Analisi Web
+        {/* Slim Left Sidebar: Storico Analisi (215px) */}
+        <aside style={{ width: '215px', flexShrink: 0, borderRight: '1px solid var(--border-color)', background: 'var(--bg-secondary)', overflowY: 'auto', padding: '0.65rem' }}>
+          <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '0.45rem', letterSpacing: '0.6px', padding: '0 2px' }}>
+            Archivio
           </div>
 
           <button
@@ -1300,331 +1389,78 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             style={{
               width: '100%',
               textAlign: 'left',
-              padding: '0.65rem 0.75rem',
-              borderRadius: '8px',
-              border: activeSource === 'quick' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-              background: activeSource === 'quick' ? 'rgba(161, 189, 207, 0.16)' : 'var(--bg-primary)',
+              padding: '0.45rem 0.6rem',
+              borderRadius: '6px',
+              border: activeSource === 'quick' ? '1px solid var(--accent-primary)' : '1px solid transparent',
+              background: activeSource === 'quick' ? 'var(--bg-primary)' : 'transparent',
               color: 'var(--text-primary)',
               cursor: 'pointer',
-              marginBottom: '0.6rem'
+              marginBottom: '0.45rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: '0.78rem',
+              fontWeight: activeSource === 'quick' ? 700 : 500
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700, fontSize: '0.83rem' }}>
-              <span>⚡ Analisi Singole</span>
-              <span style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '10px', background: 'var(--bg-elevated)' }}>
-                {quickAudits.length}
-              </span>
-            </div>
-            <div style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-              Tutti i siti analizzati singolarmente
-            </div>
+            <span>Analisi singole</span>
+            <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>{quickAudits.length}</span>
           </button>
 
-          <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', margin: '0.9rem 0 0.45rem' }}>
-            Ricerche Google Places ({campaigns.length})
+          <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', margin: '0.6rem 0 0.35rem', letterSpacing: '0.6px', padding: '0 2px' }}>
+            Ricerche Places ({campaigns.length})
           </div>
 
           {campaigns.length === 0 ? (
-            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', padding: '0.5rem 0.2rem' }}>
-              Nessuna ricerca massiva ancora avviata.
+            <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', padding: '0.4rem 0.2rem' }}>
+              Nessuna ricerca avviata.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              {campaigns.map(c => (
-                <div
-                  key={c.id}
-                  onClick={() => selectCampaign(c.id)}
-                  style={{
-                    padding: '0.6rem 0.7rem',
-                    borderRadius: '8px',
-                    border: activeSource === c.id ? '1px solid #10b981' : '1px solid var(--border-color)',
-                    background: activeSource === c.id ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-primary)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4px' }}>
-                    <strong style={{ fontSize: '0.82rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>{c.category}</strong>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); handleDeleteCampaign(c.id); }}
-                      style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '2px' }}
-                      title="Elimina ricerca"
-                    >
-                      <Trash2 size={12} />
-                    </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+              {campaigns.map(c => {
+                const isAct = activeSource === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => selectCampaign(c.id)}
+                    style={{
+                      padding: '0.45rem 0.58rem',
+                      borderRadius: '6px',
+                      border: isAct ? '1px solid var(--border-color)' : '1px solid transparent',
+                      borderLeft: isAct ? '2.5px solid var(--accent-primary)' : '2.5px solid transparent',
+                      background: isAct ? 'var(--bg-primary)' : 'transparent',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
+                      <strong style={{ fontSize: '0.77rem', fontWeight: isAct ? 700 : 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.category}</strong>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleDeleteCampaign(c.id); }}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '1px', opacity: 0.65 }}
+                        title="Elimina ricerca"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', justifyContent: 'space-between', gap: '4px' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.caps || c.region || 'Italia'}</span>
+                      <span style={{ flexShrink: 0 }}>{c.totalAnalyzed || c._count?.leads || 0} · {new Date(c.createdAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })}</span>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                    {[c.region, c.caps].filter(Boolean).join(' · ') || 'Italia'}
-                  </div>
-                  <div style={{ fontSize: '0.69rem', color: 'var(--text-secondary)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{c.totalAnalyzed || c._count?.leads || 0} siti</span>
-                    <span>{new Date(c.createdAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </aside>
 
-        {/* Right Main Area */}
+        {/* Right Main Area: Single 38px Filter/Bulk Bar + Full-Height Sticky Table */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-          {/* KPIs + Filters + Export (2 tidy rows) */}
-          <div style={{ padding: '0.68rem 1.4rem', borderBottom: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.55rem', background: 'var(--bg-primary)' }}>
-            {/* Row 1: Compact Stats + Primary Utility Actions */}
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
-                Totale: <strong style={{ color: 'var(--text-primary)' }}>{kpis.total}</strong>
-              </span>
-              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
-                🔥 Alta Opp.: <strong>{kpis.high}</strong>
-              </span>
-              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', color: '#fbbf24' }}>
-                🚫 Senza sito / KO: <strong>{kpis.noSite}</strong>
-              </span>
-              <span
-                onClick={() => setFilterEmail(prev => (prev === 'WITH_EMAIL' ? 'ALL' : 'WITH_EMAIL'))}
-                title="Clicca per filtrare solo le attività con email trovata"
-                style={{
-                  fontSize: '0.77rem',
-                  padding: '4px 9px',
-                  borderRadius: '6px',
-                  background: filterEmail === 'WITH_EMAIL' ? 'rgba(56,189,248,0.25)' : 'rgba(56,189,248,0.1)',
-                  border: '1px solid rgba(56,189,248,0.38)',
-                  color: '#7dd3fc',
-                  cursor: 'pointer'
-                }}
-              >
-                ✉️ Con Email: <strong>{kpis.withEmail}/{kpis.total}</strong>
-              </span>
-              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399' }}>
-                🎯 In Opportunità: <strong>{kpis.promoted}</strong>
-              </span>
-              {isSitohWorkspace && (
-                <button
-                  type="button"
-                  onClick={() => setFilterContacted(prev => (prev === 'NOT_CONTACTED' ? 'CONTACTED' : prev === 'CONTACTED' ? 'ALL' : 'NOT_CONTACTED'))}
-                  title="Clicca per alternare: Solo NON contattati → Solo GIÀ contattati → Tutti"
-                  style={{
-                    fontSize: '0.77rem',
-                    padding: '4px 9px',
-                    borderRadius: '6px',
-                    background:
-                      filterContacted === 'NOT_CONTACTED'
-                        ? 'rgba(16,185,129,0.22)'
-                        : filterContacted === 'CONTACTED'
-                          ? 'rgba(249,115,22,0.24)'
-                          : 'rgba(249,115,22,0.1)',
-                    border:
-                      filterContacted === 'NOT_CONTACTED'
-                        ? '1px solid #10b981'
-                        : '1px solid rgba(249,115,22,0.45)',
-                    color: filterContacted === 'NOT_CONTACTED' ? '#34d399' : '#fb923c',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {filterContacted === 'NOT_CONTACTED'
-                    ? `🆕 Solo da contattare ✓ (${kpis.total - kpis.contacted})`
-                    : filterContacted === 'CONTACTED'
-                      ? `✅ Solo già contattati ✓ (${kpis.contacted})`
-                      : `✅ Già contattati: ${kpis.contacted}/${kpis.total}`}
-                </button>
-              )}
-
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                {(() => {
-                  const missingEmailWebsiteIds = leads
-                    .filter(l => {
-                      if (getPrimaryEmailFromLead(l)) return false;
-                      if (!l.website) return false;
-                      return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
-                    })
-                    .map(l => l.id);
-                  if (missingEmailWebsiteIds.length === 0) return null;
-                  return (
-                    <button
-                      type="button"
-                      disabled={findingEmails}
-                      onClick={() => handleFindEmails(missingEmailWebsiteIds)}
-                      title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti senza email"
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        background: 'rgba(16,185,129,0.16)',
-                        border: '1px solid rgba(16,185,129,0.45)',
-                        color: '#34d399',
-                        fontWeight: 700,
-                        cursor: findingEmails ? 'wait' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px'
-                      }}
-                    >
-                      <Mail size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})…` : `🔍 Recupera Email (${missingEmailWebsiteIds.length})`}
-                    </button>
-                  );
-                })()}
-                {isSitohWorkspace && sitohReadyLeads.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const ids = sitohReadyLeads.map(l => l.id);
-                      setSelectedIds(ids);
-                      setOutreachModal({ open: true, tab: 'compose', leads: sitohReadyLeads });
-                    }}
-                    title="Seleziona automaticamente i siti non buoni con email trovata e apri il compositore Sitoh!"
-                    style={{
-                      fontSize: '0.75rem',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      background: '#f97316',
-                      border: 'none',
-                      color: '#ffffff',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px'
-                    }}
-                  >
-                    ✉️ Pronti Mail Sitoh! ({sitohReadyLeads.length})
-                  </button>
-                )}
-                {(() => {
-                  const retryableIds = leads
-                    .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
-                    .map(l => l.id);
-                  if (retryableIds.length === 0) return null;
-                  return (
-                    <button
-                      type="button"
-                      disabled={reauditing}
-                      onClick={() => handleReauditLeads(retryableIds)}
-                      title="Ri-analizza i siti marcati come non raggiungibili"
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        background: 'rgba(59,130,246,0.14)',
-                        border: '1px solid rgba(59,130,246,0.4)',
-                        color: '#60a5fa',
-                        fontWeight: 700,
-                        cursor: reauditing ? 'wait' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px'
-                      }}
-                    >
-                      <RefreshCw size={12} /> {reauditing ? 'Ri-analisi…' : `Ri-analizza KO (${retryableIds.length})`}
-                    </button>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Row 2: Tidy Filters & Export */}
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                value={filterSearch}
-                onChange={e => setFilterSearch(e.target.value)}
-                placeholder="Filtra risultati…"
-                style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.8rem', width: '165px' }}
-              />
-              {leadCategories.length > 1 && (
-                <select
-                  value={filterCategory}
-                  onChange={e => setFilterCategory(e.target.value)}
-                  style={{
-                    padding: '0.35rem 0.5rem',
-                    borderRadius: '6px',
-                    border: filterCategory !== 'ALL' ? '1px solid #8b5cf6' : '1px solid var(--border-color)',
-                    background: filterCategory !== 'ALL' ? 'rgba(139, 92, 246, 0.14)' : 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.78rem'
-                  }}
-                >
-                  <option value="ALL">📂 Tutte le Categorie GMB</option>
-                  {leadCategories.map(c => (
-                    <option key={c.key} value={c.key}>{c.label} ({c.count})</option>
-                  ))}
-                </select>
-              )}
-              <select value={filterWebsite} onChange={e => setFilterWebsite(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
-                <option value="ALL">Tutti i siti</option>
-                <option value="without">Senza sito / KO</option>
-                <option value="with">Solo con sito</option>
-              </select>
-              <select
-                value={filterEmail}
-                onChange={e => setFilterEmail(e.target.value)}
-                style={{
-                  padding: '0.35rem 0.5rem',
-                  borderRadius: '6px',
-                  border: filterEmail !== 'ALL' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
-                  background: filterEmail !== 'ALL' ? 'rgba(56,189,248,0.14)' : 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.78rem'
-                }}
-              >
-                <option value="ALL">Tutte le email</option>
-                <option value="WITH_EMAIL">✉️ Solo con Email</option>
-                <option value="WITHOUT_EMAIL">❌ Senza Email</option>
-              </select>
-              {isSitohWorkspace && (
-                <select
-                  value={filterContacted}
-                  onChange={e => setFilterContacted(e.target.value)}
-                  style={{
-                    padding: '0.35rem 0.55rem',
-                    borderRadius: '6px',
-                    border: filterContacted !== 'ALL' ? '1px solid #f97316' : '1px solid var(--border-color)',
-                    background: filterContacted !== 'ALL' ? 'rgba(249,115,22,0.16)' : 'var(--bg-secondary)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.78rem',
-                    fontWeight: filterContacted !== 'ALL' ? 700 : 400
-                  }}
-                >
-                  <option value="ALL">📬 Contatto Mail: Tutti</option>
-                  <option value="NOT_CONTACTED">🆕 Escludi già contattati ({kpis.total - kpis.contacted})</option>
-                  <option value="CONTACTED">✅ Solo già contattati ({kpis.contacted})</option>
-                  <option value="REPLIED">💬 Solo con Risposta</option>
-                  <option value="DECLINED">🚫 Solo Click NO</option>
-                </select>
-              )}
-              <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
-                <option value="ALL">Tutte le valutazioni</option>
-                <option value="rosso">🔴 Criticità gravi</option>
-                <option value="giallo">🟡 Migliorabili</option>
-                <option value="verde">🟢 Buoni</option>
-              </select>
-              <select value={filterOppState} onChange={e => setFilterOppState(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
-                <option value="ALL">Stato Opportunità</option>
-                <option value="NOT_PROMOTED">Da passare in Opp.</option>
-                <option value="PROMOTED">Già in Opportunità</option>
-              </select>
-              {filteredLeads.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  style={{ padding: '0.38rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                >
-                  <Download size={13} /> Excel
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Bulk Selection Action Bar */}
-          {selectedIds.length > 0 && (
-            <div style={{ padding: '0.65rem 1.4rem', background: 'rgba(16, 185, 129, 0.12)', borderBottom: '1px solid rgba(16, 185, 129, 0.35)', display: 'flex', alignItems: 'center', gap: '0.8rem', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: '0.86rem', color: '#10b981' }}>
-                ✓ {selectedIds.length} {selectedIds.length === 1 ? 'sito selezionato' : 'siti selezionati'}
-              </strong>
-
-              <span style={{ padding: '0.32rem 0.65rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.78rem', fontWeight: 700 }}>
-                🏢 Spazio: {activeWorkspace}
+          {selectedIds.length > 0 ? (
+            /* In-place Bulk Action Bar (replaces Filter Bar — ZERO extra height!) */
+            <div style={{ padding: '0.4rem 1rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', minHeight: '38px' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)', marginRight: '4px' }}>
+                {selectedIds.length} {selectedIds.length === 1 ? 'selezionato' : 'selezionati'}
               </span>
 
               {isSitohWorkspace && (
@@ -1638,20 +1474,20 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                     })
                   }
                   style={{
-                    padding: '0.42rem 0.95rem',
-                    borderRadius: '6px',
+                    padding: '0.28rem 0.72rem',
+                    borderRadius: '5px',
                     border: 'none',
                     background: '#f97316',
                     color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    fontSize: '0.76rem',
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px'
                   }}
                 >
-                  <Mail size={14} /> Invia Mail Sitoh! ({selectedIds.length})
+                  <Mail size={12} /> Invia Mail Sitoh! ({selectedIds.length})
                 </button>
               )}
 
@@ -1659,88 +1495,157 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 type="button"
                 disabled={promoting}
                 onClick={() => handlePromoteLeads(selectedIds, { sendToPipeline: true })}
-                title="Inserisce direttamente le attività selezionate nella Pipeline CRM (colonna 🎯 Opportunità) con email, telefono e leve commerciali"
-                style={{ padding: '0.42rem 1rem', borderRadius: '6px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                title="Inserisce le attività selezionate nella Pipeline CRM"
+                style={{ padding: '0.28rem 0.7rem', borderRadius: '5px', border: isSitohWorkspace ? '1px solid var(--border-color)' : 'none', background: isSitohWorkspace ? 'var(--bg-primary)' : '#10b981', color: isSitohWorkspace ? 'var(--text-primary)' : '#ffffff', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
-                <ArrowRightCircle size={14} /> {promoting ? 'Passaggio…' : `🤝 Invia ${selectedIds.length} in Pipeline`}
+                <ArrowRightCircle size={12} /> {promoting ? 'Passaggio…' : 'Invia in Pipeline'}
               </button>
 
               <button
                 type="button"
                 disabled={promoting}
                 onClick={() => handlePromoteLeads(selectedIds, { sendToPipeline: false })}
-                style={{ padding: '0.42rem 0.9rem', borderRadius: '6px', border: '1px solid #10b981', background: 'rgba(16,185,129,0.12)', color: '#34d399', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                style={{ padding: '0.28rem 0.65rem', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer' }}
               >
-                🎯 Solo Radar Opportunità
+                Solo Opportunità
               </button>
 
               <button
                 type="button"
                 disabled={findingEmails}
                 onClick={() => handleFindEmails(selectedIds)}
-                title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti selezionati"
-                style={{ padding: '0.42rem 0.9rem', borderRadius: '6px', border: '1px solid #38bdf8', background: 'rgba(56,189,248,0.14)', color: '#38bdf8', fontWeight: 700, fontSize: '0.8rem', cursor: findingEmails ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                style={{ padding: '0.28rem 0.65rem', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.75rem', cursor: findingEmails ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <Search size={14} /> {findingEmails ? `Ricerca email (${findEmailsProgress || '…'})…` : '🔍 Recupera Email'}
+                <Search size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})` : 'Recupera Email'}
               </button>
 
               <button
                 type="button"
                 disabled={runningLevel2}
                 onClick={() => handleRunLevel2(selectedIds)}
-                style={{ padding: '0.42rem 0.9rem', borderRadius: '6px', border: '1px solid var(--accent-primary)', background: 'var(--bg-primary)', color: 'var(--accent-primary)', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                style={{ padding: '0.28rem 0.65rem', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.75rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <Server size={14} /> {runningLevel2 ? 'Analisi WHOIS…' : '2° Livello (WHOIS & Azienda)'}
+                <Server size={12} /> {runningLevel2 ? 'WHOIS…' : 'WHOIS'}
               </button>
 
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '0.78rem', cursor: 'pointer' }}
+                style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--text-secondary)', fontSize: '0.75rem', cursor: 'pointer', padding: '2px 6px' }}
               >
-                Deseleziona
+                ✕ Deseleziona
               </button>
+            </div>
+          ) : (
+            /* Single-Row Compact Filter Bar (38px) */
+            <div style={{ padding: '0.38rem 1rem', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap', background: 'var(--bg-secondary)', minHeight: '38px' }}>
+              <input
+                type="text"
+                value={filterSearch}
+                onChange={e => setFilterSearch(e.target.value)}
+                placeholder="Cerca attività, sito, email…"
+                style={{ padding: '0.28rem 0.55rem', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.76rem', width: '165px' }}
+              />
+              {leadCategories.length > 1 && (
+                <select
+                  value={filterCategory}
+                  onChange={e => setFilterCategory(e.target.value)}
+                  style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterCategory !== 'ALL' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem', maxWidth: '150px' }}
+                >
+                  <option value="ALL">Categorie: Tutte</option>
+                  {leadCategories.map(c => (
+                    <option key={c.key} value={c.key}>{c.label} ({c.count})</option>
+                  ))}
+                </select>
+              )}
+              <select value={filterWebsite} onChange={e => setFilterWebsite(e.target.value)} style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterWebsite !== 'ALL' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem' }}>
+                <option value="ALL">Sito: Tutti</option>
+                <option value="without">Senza sito / KO</option>
+                <option value="with">Solo con sito</option>
+              </select>
+              <select
+                value={filterEmail}
+                onChange={e => setFilterEmail(e.target.value)}
+                style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterEmail !== 'ALL' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem' }}
+              >
+                <option value="ALL">Email: Tutte</option>
+                <option value="WITH_EMAIL">Solo con email</option>
+                <option value="WITHOUT_EMAIL">Senza email</option>
+              </select>
+              {isSitohWorkspace && (
+                <select
+                  value={filterContacted}
+                  onChange={e => setFilterContacted(e.target.value)}
+                  style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterContacted !== 'ALL' ? '1px solid #f97316' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem', fontWeight: filterContacted !== 'ALL' ? 600 : 400 }}
+                >
+                  <option value="ALL">Contatto: Tutti</option>
+                  <option value="NOT_CONTACTED">Escludi contattati ({kpis.total - kpis.contacted})</option>
+                  <option value="CONTACTED">Solo contattati ({kpis.contacted})</option>
+                  <option value="REPLIED">Con risposta</option>
+                  <option value="DECLINED">Click NO</option>
+                </select>
+              )}
+              <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)} style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterGrade !== 'ALL' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem' }}>
+                <option value="ALL">Esito: Tutti</option>
+                <option value="rosso">Critici</option>
+                <option value="giallo">Migliorabili</option>
+                <option value="verde">Buoni</option>
+              </select>
+              <select value={filterOppState} onChange={e => setFilterOppState(e.target.value)} style={{ padding: '0.28rem 0.45rem', borderRadius: '5px', border: filterOppState !== 'ALL' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '0.75rem' }}>
+                <option value="ALL">Opportunità: Tutte</option>
+                <option value="NOT_PROMOTED">Non ancora passate</option>
+                <option value="PROMOTED">Già in Opportunità</option>
+              </select>
+              {filteredLeads.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  style={{ marginLeft: 'auto', padding: '0.28rem 0.6rem', borderRadius: '5px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-secondary)', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <Download size={12} /> Excel
+                </button>
+              )}
             </div>
           )}
 
-          {/* Results Table */}
-          <div style={{ flex: 1, overflow: 'auto', padding: '0.8rem 1.4rem 1.5rem' }}>
+          {/* Full-Height Edge-to-Edge Results Table with Sticky Header */}
+          <div style={{ flex: 1, overflow: 'auto', background: 'var(--bg-primary)' }}>
             {loadingList ? (
-              <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Caricamento analisi…</div>
+              <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>Caricamento analisi…</div>
             ) : filteredLeads.length === 0 ? (
-              <div style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '10px', background: 'var(--bg-secondary)' }}>
-                <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>🔬</div>
-                <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.4rem' }}>
-                  Analizza subito un sito web o avvia una ricerca Google Places
+              <div style={{ margin: '1.25rem', padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '8px', background: 'var(--bg-secondary)' }}>
+                <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.35rem', fontSize: '0.9rem' }}>
+                  {leads.length === 0 ? 'Nessuna analisi in questa lista' : 'Nessun risultato con i filtri attivi'}
                 </strong>
-                <span style={{ fontSize: '0.84rem' }}>
-                  Incolla un URL nella barra in alto per ottenere in 5 secondi i 4 pilastri (GDPR, CMS, Responsive, Aggiornamento), WHOIS/Hosting e leve commerciali pronte da passare in Opportunità.
+                <span style={{ fontSize: '0.8rem' }}>
+                  {leads.length === 0
+                    ? 'Usa "+ Analizza sito" o "+ Ricerca Places" in alto per iniziare.'
+                    : 'Prova a rimuovere o modificare i filtri nella barra sopra.'}
                 </span>
               </div>
             ) : (
-              <div style={{ border: '1px solid var(--border-color)', borderRadius: '10px', overflow: 'hidden', background: 'var(--bg-elevated)' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.7rem', textTransform: 'uppercase' }}>
-                      <th style={{ padding: '0.65rem 0.6rem', width: 32, textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={filteredLeads.length > 0 && filteredLeads.every(l => selectedIds.includes(l.id))}
-                          onChange={toggleSelectAll}
-                          title="Seleziona tutti"
-                        />
-                      </th>
-                      <th style={{ padding: '0.65rem 0.5rem', width: 62 }}>Score</th>
-                      <th style={{ padding: '0.65rem 0.6rem' }}>Attività &amp; Sito</th>
-                      <th style={{ padding: '0.65rem 0.5rem' }}>1. Normativa</th>
-                      <th style={{ padding: '0.65rem 0.5rem' }}>2. CMS</th>
-                      <th style={{ padding: '0.65rem 0.5rem' }}>3. Mobile</th>
-                      <th style={{ padding: '0.65rem 0.5rem' }}>4. Aggiorn.</th>
-                      <th style={{ padding: '0.65rem 0.5rem', width: 138 }}>5. 🎨 Design</th>
-                      <th style={{ padding: '0.65rem 0.6rem', textAlign: 'center', width: 125 }}>In Opportunità</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                <thead>
+                  <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.67rem', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.5rem', width: 30, textAlign: 'center', borderBottom: '1px solid var(--border-color)' }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredLeads.length > 0 && filteredLeads.every(l => selectedIds.includes(l.id))}
+                        onChange={toggleSelectAll}
+                        title="Seleziona tutti"
+                      />
+                    </th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 52, borderBottom: '1px solid var(--border-color)' }}>Score</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.55rem', borderBottom: '1px solid var(--border-color)' }}>Attività, Sito &amp; Email</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 96, borderBottom: '1px solid var(--border-color)' }}>GDPR</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 115, borderBottom: '1px solid var(--border-color)' }}>CMS</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 88, borderBottom: '1px solid var(--border-color)' }}>Mobile</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 88, borderBottom: '1px solid var(--border-color)' }}>Aggiorn.</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.45rem', width: 125, borderBottom: '1px solid var(--border-color)' }}>Design</th>
+                    <th style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--bg-secondary)', padding: '0.45rem 0.55rem', textAlign: 'center', width: 92, borderBottom: '1px solid var(--border-color)' }}>Opportunità</th>
+                  </tr>
+                </thead>
+                <tbody>
                     {filteredLeads.map(l => {
                       const isSelected = selectedIds.includes(l.id);
                       const isPromoted = Boolean(l.opportunityId);
@@ -1762,11 +1667,11 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                           : 'transparent';
                       const rowBorderLeft = sentInfo
                         ? sentInfo.status === 'REPLIED'
-                          ? '4px solid #10b981'
+                          ? '3px solid #10b981'
                           : sentInfo.status === 'DECLINED'
-                            ? '4px solid #ef4444'
-                            : '4px solid #f97316'
-                        : '4px solid transparent';
+                            ? '3px solid #ef4444'
+                            : '3px solid #f97316'
+                        : '3px solid transparent';
                       return (
                         <tr
                           key={l.id}
@@ -1778,45 +1683,36 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                             background: rowBg
                           }}
                         >
-                          <td style={{ padding: '0.6rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
+                          <td style={{ padding: '0.42rem 0.5rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
                             <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => toggleSelect(l.id)}
                             />
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'flex-start' }}>
-                              <span
-                                title={designPenalized ? `Salute Tecnica buona (${techH}/100) ma penalizzata dal Design (${dMeta.badge}) → Opportunità ${l.opportunityScore}/100` : `Punteggio Opportunità ${l.opportunityScore}/100`}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: '3px',
-                                  minWidth: 40,
-                                  padding: '3px 6px',
-                                  borderRadius: '8px',
-                                  fontWeight: 800,
-                                  fontSize: '0.82rem',
-                                  background: `${scoreColor(l.opportunityScore)}22`,
-                                  color: scoreColor(l.opportunityScore),
-                                  border: `1px solid ${scoreColor(l.opportunityScore)}55`
-                                }}
-                              >
-                                {l.analyzed ? l.opportunityScore : '…'}
-                                {designPenalized && <span style={{ fontSize: '0.7rem' }}>🎨</span>}
-                              </span>
-                              {designPenalized && (
-                                <span style={{ fontSize: '0.62rem', color: '#f59e0b', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                  Tec. OK · Design KO
-                                </span>
-                              )}
-                            </div>
+                          <td style={{ padding: '0.42rem 0.45rem' }}>
+                            <span
+                              title={designPenalized ? `Salute tecnica buona (${techH}/100) ma penalizzata dal design (${dMeta.badge})` : `Opportunità ${l.opportunityScore}/100`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                minWidth: 34,
+                                padding: '2px 6px',
+                                borderRadius: '5px',
+                                fontWeight: 700,
+                                fontSize: '0.76rem',
+                                background: `${scoreColor(l.opportunityScore)}1a`,
+                                color: scoreColor(l.opportunityScore),
+                                border: `1px solid ${scoreColor(l.opportunityScore)}44`
+                              }}
+                            >
+                              {l.analyzed ? l.opportunityScore : '…'}
+                            </span>
                           </td>
-                          <td style={{ padding: '0.6rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-                              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{l.name}</span>
+                          <td style={{ padding: '0.42rem 0.55rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--text-primary)' }}>{l.name}</span>
                               {sentInfo && (
                                 <button
                                   type="button"
@@ -1824,29 +1720,28 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                     e.stopPropagation();
                                     setOutreachModal({ open: true, tab: 'history', leads: [] });
                                   }}
-                                  title={`Email già inviata a ${sentInfo.toEmail} il ${sentInfo.sentAt ? new Date(sentInfo.sentAt).toLocaleString('it-IT') : ''} — clicca per vedere lo storico`}
+                                  title={`Email già inviata a ${sentInfo.toEmail} il ${sentInfo.sentAt ? new Date(sentInfo.sentAt).toLocaleString('it-IT') : ''}`}
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '4px',
-                                    fontSize: '0.68rem',
-                                    fontWeight: 800,
-                                    letterSpacing: '0.2px',
-                                    padding: '2px 8px',
-                                    borderRadius: '999px',
+                                    fontSize: '0.66rem',
+                                    fontWeight: 700,
+                                    padding: '1px 7px',
+                                    borderRadius: '4px',
                                     border:
                                       sentInfo.status === 'REPLIED'
-                                        ? '1px solid rgba(16,185,129,0.6)'
+                                        ? '1px solid rgba(16,185,129,0.5)'
                                         : sentInfo.status === 'DECLINED'
-                                          ? '1px solid rgba(239,68,68,0.6)'
-                                          : '1px solid rgba(249,115,22,0.65)',
+                                          ? '1px solid rgba(239,68,68,0.5)'
+                                          : '1px solid rgba(249,115,22,0.55)',
                                     cursor: 'pointer',
                                     background:
                                       sentInfo.status === 'REPLIED'
-                                        ? 'rgba(16,185,129,0.22)'
+                                        ? 'rgba(16,185,129,0.16)'
                                         : sentInfo.status === 'DECLINED'
-                                          ? 'rgba(239,68,68,0.2)'
-                                          : 'rgba(249,115,22,0.22)',
+                                          ? 'rgba(239,68,68,0.15)'
+                                          : 'rgba(249,115,22,0.16)',
                                     color:
                                       sentInfo.status === 'REPLIED'
                                         ? '#34d399'
@@ -1857,14 +1752,14 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                   }}
                                 >
                                   {sentInfo.status === 'REPLIED'
-                                    ? `💬 HA RISPOSTO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
+                                    ? `Risposta${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
                                     : sentInfo.status === 'DECLINED'
-                                      ? `🚫 CLICK NO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
-                                      : `✅ GIÀ CONTATTATO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`}
+                                      ? `Click NO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
+                                      : `Contattato${sentDateLabel ? ` · ${sentDateLabel}` : ''}`}
                                 </button>
                               )}
                             </div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
+                            <div style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '2px' }}>
                               {l.website ? (
                                 <a
                                   href={l.website.startsWith('http') ? l.website : `https://${l.website}`}
@@ -1873,38 +1768,34 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                   onClick={e => e.stopPropagation()}
                                   style={{ color: 'var(--accent-primary)', textDecoration: 'none' }}
                                 >
-                                  🌐 {l.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '').slice(0, 44)}
+                                  {l.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '').slice(0, 38)}
                                 </a>
                               ) : (
-                                <span style={{ color: '#ef4444', fontWeight: 600 }}>🚫 Senza sito web</span>
+                                <span style={{ color: '#f87171' }}>Senza sito</span>
                               )}
                               {l.category && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const key = l.category.trim().toLowerCase();
-                                    setFilterCategory(prev => (prev === key ? 'ALL' : key));
-                                  }}
-                                  title="Categoria Google My Business (clicca per filtrare)"
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '3px',
-                                    fontSize: '0.68rem',
-                                    fontWeight: 700,
-                                    padding: '1px 6px',
-                                    borderRadius: '10px',
-                                    background: 'rgba(139, 92, 246, 0.16)',
-                                    color: '#c4b5fd',
-                                    border: '1px solid rgba(139, 92, 246, 0.38)',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  📂 {l.category}
-                                </button>
+                                <>
+                                  <span style={{ opacity: 0.45 }}>·</span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const key = l.category.trim().toLowerCase();
+                                      setFilterCategory(prev => (prev === key ? 'ALL' : key));
+                                    }}
+                                    title="Clicca per filtrare per categoria"
+                                    style={{ background: 'transparent', border: 'none', padding: 0, color: 'var(--text-secondary)', fontSize: '0.71rem', cursor: 'pointer' }}
+                                  >
+                                    {l.category}
+                                  </button>
+                                </>
                               )}
-                              {l.city && <span>📍 {l.city}</span>}
+                              {l.city && (
+                                <>
+                                  <span style={{ opacity: 0.45 }}>·</span>
+                                  <span>{l.city}</span>
+                                </>
+                              )}
                               {(() => {
                                 const foundEm = getPrimaryEmailFromLead(l);
                                 const emSource = foundEm ? l.audit?.contacts?.emailSources?.[foundEm] : '';
@@ -1913,59 +1804,62 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                 return (
                                   <>
                                     {foundEm ? (
-                                      <span
-                                        style={{ color: '#38bdf8', fontWeight: 700 }}
-                                        title={`Email estratta${emSource ? ` (${emSource})` : ''}: ${foundEm}`}
-                                      >
-                                        ✉️ {foundEm}{emSource && emSource !== 'Homepage' ? ` (${emSource})` : ''}
-                                      </span>
+                                      <>
+                                        <span style={{ opacity: 0.45 }}>·</span>
+                                        <span
+                                          style={{ color: '#7dd3fc', fontWeight: 500 }}
+                                          title={`Email estratta${emSource ? ` (${emSource})` : ''}: ${foundEm}`}
+                                        >
+                                          {foundEm}
+                                        </span>
+                                      </>
                                     ) : pecList.length > 0 ? (
-                                      <span
-                                        style={{ color: '#fbbf24', fontWeight: 600 }}
-                                        title={`Solo PEC trovata: ${pecList[0]}`}
-                                      >
-                                        📮 PEC: {pecList[0]}
-                                      </span>
+                                      <>
+                                        <span style={{ opacity: 0.45 }}>·</span>
+                                        <span style={{ color: '#fbbf24' }} title={`Solo PEC: ${pecList[0]}`}>
+                                          PEC: {pecList[0]}
+                                        </span>
+                                      </>
                                     ) : suggestedEm ? (
-                                      <span
-                                        style={{ color: '#a78bfa', fontWeight: 600 }}
-                                        title={`Dominio con posta attiva (MX ✓). Apri la scheda per confermare ${suggestedEm}`}
-                                      >
-                                        💡 MX: {suggestedEm}
-                                      </span>
+                                      <>
+                                        <span style={{ opacity: 0.45 }}>·</span>
+                                        <span style={{ color: 'var(--text-secondary)' }} title={`MX attivo: ${suggestedEm}`}>
+                                          MX: {suggestedEm}
+                                        </span>
+                                      </>
                                     ) : null}
                                   </>
                                 );
                               })()}
                             </div>
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }}>
+                          <td style={{ padding: '0.42rem 0.45rem' }}>
                             <GradeBadge grade={l.normativaGrade} score={l.normativaScore} summary={l.audit?.normativa?.summary} />
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }}>
-                            <span style={{ fontSize: '0.74rem', color: 'var(--text-primary)' }}>{l.cmsSummary || '—'}</span>
+                          <td style={{ padding: '0.42rem 0.45rem' }}>
+                            <span style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>{l.cmsSummary || '—'}</span>
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }}>
+                          <td style={{ padding: '0.42rem 0.45rem' }}>
                             <GradeBadge grade={l.responsiveGrade} score={l.responsiveScore} summary={l.audit?.responsive?.summary} />
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }}>
+                          <td style={{ padding: '0.42rem 0.45rem' }}>
                             <GradeBadge grade={l.aggiornamentoGrade} score={l.aggiornamentoScore} summary={l.audit?.aggiornamento?.summary} />
                           </td>
-                          <td style={{ padding: '0.6rem 0.5rem' }} onClick={e => e.stopPropagation()}>
+                          <td style={{ padding: '0.42rem 0.45rem' }} onClick={e => e.stopPropagation()}>
                             <select
                               value={l.designRating || 'NONE'}
                               disabled={updatingDesignId === l.id}
                               onChange={e => handleUpdateDesign(l.id, e.target.value)}
                               style={{
-                                fontSize: '0.73rem',
-                                fontWeight: l.designRating && l.designRating !== 'NONE' ? 700 : 400,
-                                padding: '4px 6px',
-                                borderRadius: '6px',
-                                border: `1px solid ${dMeta.color}66`,
-                                background: dMeta.bg,
+                                fontSize: '0.72rem',
+                                fontWeight: l.designRating && l.designRating !== 'NONE' ? 600 : 400,
+                                padding: '3px 5px',
+                                borderRadius: '5px',
+                                border: `1px solid ${l.designRating && l.designRating !== 'NONE' ? `${dMeta.color}66` : 'var(--border-color)'}`,
+                                background: l.designRating && l.designRating !== 'NONE' ? dMeta.bg : 'var(--bg-secondary)',
                                 color: l.designRating && l.designRating !== 'NONE' ? dMeta.color : 'var(--text-secondary)',
                                 cursor: 'pointer',
-                                maxWidth: 132
+                                maxWidth: 118
                               }}
                             >
                               {DESIGN_OPTIONS.map(opt => (
@@ -1975,22 +1869,22 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                               ))}
                             </select>
                           </td>
-                          <td style={{ padding: '0.6rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <td style={{ padding: '0.42rem 0.55rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                               <label
-                                title={isPromoted ? 'Già presente nelle Opportunità' : 'Spunta per passare subito nelle Opportunità'}
+                                title={isPromoted ? 'Già presente nelle Opportunità' : 'Passa nelle Opportunità'}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '5px',
-                                  padding: '4px 8px',
-                                  borderRadius: '6px',
-                                  fontSize: '0.73rem',
-                                  fontWeight: 700,
+                                  gap: '4px',
+                                  padding: '3px 7px',
+                                  borderRadius: '5px',
+                                  fontSize: '0.71rem',
+                                  fontWeight: 600,
                                   cursor: isPromoted ? 'default' : 'pointer',
-                                  background: isPromoted ? 'rgba(16,185,129,0.18)' : 'var(--bg-secondary)',
-                                  border: `1px solid ${isPromoted ? '#10b981' : 'var(--border-color)'}`,
-                                  color: isPromoted ? '#10b981' : 'var(--text-primary)'
+                                  background: isPromoted ? 'rgba(16,185,129,0.14)' : 'var(--bg-secondary)',
+                                  border: `1px solid ${isPromoted ? 'rgba(16,185,129,0.45)' : 'var(--border-color)'}`,
+                                  color: isPromoted ? '#34d399' : 'var(--text-secondary)'
                                 }}
                               >
                                 <input
@@ -2009,7 +1903,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                   style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '2px' }}
                                   title="Elimina analisi"
                                 >
-                                  <Trash2 size={13} />
+                                  <Trash2 size={12} />
                                 </button>
                               )}
                             </div>
@@ -2019,7 +1913,6 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                     })}
                   </tbody>
                 </table>
-              </div>
             )}
           </div>
         </div>
