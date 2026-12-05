@@ -146,8 +146,10 @@ export const DEFAULT_CRM_STAGES = [
 export function getDaysInStage(stageEnteredAt, fallbackDate) {
   const ref = stageEnteredAt || fallbackDate;
   if (!ref) return 0;
-  const ts = new Date(ref).getTime();
-  if (Number.isNaN(ts)) return 0;
-  const diffMs = Date.now() - ts;
-  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  const d = new Date(ref);
+  if (Number.isNaN(d.getTime())) return 0;
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startRef = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.max(0, Math.round((startToday - startRef) / (1000 * 60 * 60 * 24)));
 }

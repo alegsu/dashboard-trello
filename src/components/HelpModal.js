@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🗓️ v2.70.2 — Fix Contatore Giorni (Oggi / Ieri / Xg fa) in Mail Sitoh! e Pipeline</h4>
+                <ul style={noteUlStyle}>
+                  <li>⏱️ <strong>Calcolo Giorni di Calendario Reali:</strong> Corretto il contatore che mostrava &quot;Oggi&quot; anche per email/lead del giorno precedente se erano passate meno di 24 ore esatte; ora distingue correttamente <strong>Oggi</strong>, <strong>Ieri (1g fa)</strong> e <strong>Xg fa</strong> sia nel registro <em>📬 Mail Sitoh!</em> che nei timer di colonna della <em>🤝 Pipeline</em>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>📤 v2.70.1 — Salvataggio Automatico nella Cartella &quot;Posta Inviata&quot; del Tuo Host (IMAP APPEND)</h4>
                 <ul style={noteUlStyle}>
                   <li>📂 <strong>Copia Automatica nella &quot;Posta Inviata&quot; del Server Mail:</strong> Dopo ogni invio SMTP di Sitoh!, GestionAle rileva automaticamente la cartella <code>Sent / INBOX.Sent / Posta Inviata</code> del tuo host tramite IMAP (escludendo Gmail che la salva già da solo) e vi copia il messaggio completo (<code>IMAP APPEND</code>), così ritrovi tutte le mail inviate anche nella tua webmail e su Apple Mail / Outlook!</li>

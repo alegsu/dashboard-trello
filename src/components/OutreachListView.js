@@ -18,8 +18,12 @@ function formatItDateTime(iso) {
 
 function getAgeDays(iso) {
   if (!iso) return 0;
-  const ms = Date.now() - new Date(iso).getTime();
-  return Math.max(0, Math.floor(ms / (1000 * 60 * 60 * 24)));
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 0;
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startDate = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.max(0, Math.round((startToday - startDate) / (1000 * 60 * 60 * 24)));
 }
 
 function StatusBadge({ status }) {
@@ -542,7 +546,7 @@ export default function OutreachListView({
                       <td style={{ padding: '0.65rem 0.7rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontSize: '0.74rem' }}>
                         <div>{formatItDateTime(item.sentAt)}</div>
                         <div style={{ fontSize: '0.67rem', opacity: 0.75, marginTop: '2px' }}>
-                          {ageDays === 0 ? 'Oggi' : `${ageDays}g fa`}
+                          {ageDays === 0 ? 'Oggi' : ageDays === 1 ? 'Ieri (1g fa)' : `${ageDays}g fa`}
                         </div>
                       </td>
 
