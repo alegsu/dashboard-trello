@@ -1,6 +1,5 @@
 // Template HTML email commerciale ufficiale Sitoh! (www.sitoh.it)
-// Design tokens fedeli a sitoh-landing/style.css:
-// --sitoh-paper: #faf8f4 | --sitoh-ink: #111111 | --sitoh-blue: #b9d9ea | --sitoh-muted: #55554f
+// Pulito, compatto, senza bordi, leggibile su qualsiasi client e smartphone.
 
 function escapeHtml(str) {
   return String(str || '')
@@ -33,55 +32,54 @@ export function extractLeadIssuesForEmail(lead) {
   if (!lead) return issues;
 
   if (!lead.website) {
-    issues.push('Non risulta ancora un sito web proprietario collegato alla vostra scheda Google: chi vi cerca rischia di finire subito dal vicino.');
+    issues.push('Non risulta ancora un sito web proprietario collegato alla scheda Google.');
     return issues;
   }
 
   if (!lead.reachable) {
-    issues.push('Il sito al momento risulta irraggiungibile o lento ad aprirsi: chi clicca da Google rischia di chiudere subito la pagina.');
+    issues.push('Il sito al momento risulta lento ad aprirsi o non raggiungibile.');
   }
 
   if (lead.designRating === 'BRUTTO') {
-    issues.push('La grafica appare datata rispetto agli standard di oggi: chi vi scopre da telefono decide in 3 secondi se contattarvi o passare oltre.');
+    issues.push('La grafica appare datata rispetto agli standard di oggi, soprattutto da smartphone.');
   } else if (lead.designRating === 'DATATO') {
-    issues.push('L’aspetto visivo del sito può essere svecchiato e reso molto più chiaro, veloce e moderno per trasformare le visite in richieste.');
+    issues.push('L’aspetto visivo può essere svecchiato per rendere subito più chiari servizi e contatti.');
   }
 
   if (lead.normativaGrade === 'rosso' || lead.normativaGrade === 'giallo') {
-    issues.push('Alcuni dettagli lato Privacy / Cookie / HTTPS e dati aziendali nel footer andrebbero sistemati per stare tranquilli con le norme attuali.');
+    issues.push('Mancano o vanno sistemati alcuni dettagli su Privacy, Cookie, HTTPS o dati aziendali nel footer.');
   }
 
   if (lead.responsiveGrade === 'rosso' || lead.responsiveGrade === 'giallo') {
-    issues.push('Da smartphone la lettura non risulta comodissima — ed è proprio dal telefono che arriva oggi la maggior parte delle ricerche locali.');
+    issues.push('Da telefono la lettura non è comodissima — ed è da lì che arriva la maggior parte delle ricerche.');
   }
 
   if (lead.aggiornamentoGrade === 'rosso' || lead.aggiornamentoGrade === 'giallo') {
-    issues.push('Il sito sembra fermo da un po’ di tempo: Google tende a premiare e mostrare più in alto le attività con pagine fresche e aggiornate.');
+    issues.push('Il sito sembra fermo da un po’ di tempo e Google premia le pagine aggiornate.');
   }
 
   if (issues.length === 0) {
-    issues.push('Abbiamo visto margini interessanti per rendere la vostra presenza online più moderna, rapida da leggere su smartphone e orientata a generare contatti.');
+    issues.push('Ci sono buoni margini per renderlo più veloce su smartphone e più efficace nel portare richieste.');
   }
 
-  return issues.slice(0, 4);
+  return issues.slice(0, 3);
 }
 
 export function buildDefaultSitohSubject(lead) {
   const domain = cleanDomainDisplay(lead?.website);
   const name = String(lead?.name || 'la vostra attività').trim();
   if (domain) {
-    return `Houston, abbiamo dato un'occhiata a ${domain} 👀 — un'idea da Sitoh!`;
+    return `Un'idea per ${domain} — Sitoh!`;
   }
-  return `Un'idea pronta per il sito di ${name} — Sitoh!`;
+  return `Un'idea per il sito di ${name} — Sitoh!`;
 }
 
 export function buildDefaultSitohIntro(lead) {
-  const name = String(lead?.name || 'la vostra attività').trim();
   const domain = cleanDomainDisplay(lead?.website);
   if (domain) {
-    return `Ciao ${name}! Abbiamo dato un'occhiata al vostro sito (${domain}) e ci siamo detti: «con un sito nuovo, pulito e pronto sul telefono, farebbero una figura pazzesca».`;
+    return `Abbiamo dato un'occhiata al vostro sito (${domain}) e ci siamo detti che con un sito nuovo, pulito e pronto sul telefono fareste davvero un'ottima figura.`;
   }
-  return `Ciao ${name}! Vi abbiamo cercati online e ci siamo detti: «un'attività così meriterebbe un sito proprio, pulito e facilissimo da trovare su Google».`;
+  return `Vi abbiamo cercati online e ci siamo detti che la vostra attività meriterebbe un sito proprio, pulito e facilissimo da trovare su Google.`;
 }
 
 export function buildYesMailtoHref({ replyEmail = 'ciao@sitoh.it', businessName = '', website = '' }) {
@@ -114,13 +112,14 @@ export function buildSitohHtmlEmail({
   senderPhone = '',
   showPricing = true
 }) {
-  const safeName = escapeHtml(businessName || 'la tua attività');
   const domain = cleanDomainDisplay(website);
   const safeDomain = escapeHtml(domain);
-  const introText = customIntro?.trim() || buildDefaultSitohIntro({ name: businessName, website });
+  // Rimuove eventuale "Ciao ...!" duplicato se qualcuno lo ha scritto nel campo customIntro
+  const rawIntro = (customIntro?.trim() || buildDefaultSitohIntro({ name: businessName, website }))
+    .replace(/^(?:👋\s*)?ciao[^!.\n]{0,60}[!.]\s*/i, '');
   const closingText =
     customClosing?.trim() ||
-    'Non ti chiediamo di immaginarlo: se vuoi, ti prepariamo una demo gratuita del vostro nuovo sito con i vostri testi, orari e contatti. La guardi con calma, senza alcun impegno, e decidi solo se ti piace.';
+    'Se vi va, vi prepariamo una demo gratuita del vostro nuovo sito con testi, orari e contatti reali. La guardate con calma, senza alcun impegno, e decidete solo se vi piace.';
 
   const yesHref = buildYesMailtoHref({ replyEmail, businessName, website });
   const safeNoUrl = escapeHtml(noUrl || '{{NO_URL}}');
@@ -129,35 +128,18 @@ export function buildSitohHtmlEmail({
     .map(
       (item) => `
         <tr>
-          <td valign="top" style="padding: 6px 10px 6px 0; font-size: 15px; line-height: 1.45; color: #e5484d; font-weight: 800;">●</td>
-          <td style="padding: 6px 0; font-size: 14px; line-height: 1.5; color: #2b2b28; font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
+          <td valign="top" width="14" style="padding: 3px 6px 3px 0; font-size: 14px; line-height: 1.5; color: #3d6f8a;">•</td>
+          <td style="padding: 3px 0; font-size: 14px; line-height: 1.5; color: #2b2b28; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;">
             ${escapeHtml(item)}
           </td>
         </tr>`
     )
     .join('');
 
-  const pricingBlockHtml = showPricing
-    ? `
-      <tr>
-        <td style="padding: 0 28px 22px 28px;">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #faf8f4; border: 1.5px solid #111111; border-radius: 14px;">
-            <tr>
-              <td style="padding: 16px 18px; font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
-                <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #3d6f8a; margin-bottom: 4px;">
-                  Il prezzo. Tutto qui.
-                </div>
-                <div style="font-size: 21px; font-weight: 900; color: #111111; line-height: 1.25;">
-                  Solo 99 € al mese, per 12 mesi <span style="font-size: 12px; font-weight: 500; color: #55554f;">(+ IVA)</span>
-                </div>
-                <div style="font-size: 13px; color: #55554f; line-height: 1.45; margin-top: 6px;">
-                  Dopo il primo anno <strong>il sito resta tuo</strong>, il pagamento a Sitoh! finisce e ti consegniamo dominio intestato a te, accessi e file completi. Zero vincoli, zero sorprese.
-                </div>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>`
+  const pricingLineHtml = showPricing
+    ? `<p style="margin: 14px 0 0 0; padding: 12px 14px; background-color: #f4f7f9; border-radius: 8px; font-size: 14px; line-height: 1.5; color: #1c1c1a;">
+         <strong>Il prezzo, tutto qui:</strong> solo <strong>99 €/mese per 12 mesi</strong> (+ IVA). Dopo il primo anno il pagamento finisce e <strong>il sito, il dominio e tutti i file restano vostri al 100%</strong>.
+       </p>`
     : '';
 
   return `<!DOCTYPE html>
@@ -167,148 +149,89 @@ export function buildSitohHtmlEmail({
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sitoh! — Siti web per chi lavora davvero</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #faf8f4; color: #111111; font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #faf8f4; padding: 28px 14px;">
+<body style="margin: 0; padding: 0; background-color: #ffffff; color: #1c1c1a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #ffffff;">
     <tr>
-      <td align="center">
-        <!-- Main Sitoh! Card -->
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border: 2px solid #111111; border-radius: 18px; overflow: hidden; box-shadow: 6px 6px 0 #b9d9ea;">
+      <td align="center" style="padding: 20px 16px;">
+        <table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" style="max-width: 560px; width: 100%; text-align: left;">
 
-          <!-- Top Header Brand Bar -->
+          <!-- Header minimale senza bordi -->
           <tr>
-            <td style="background-color: #faf8f4; padding: 20px 28px; border-bottom: 1.5px solid #111111;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                <tr>
-                  <td align="left" valign="middle">
-                    <a href="${escapeHtml(ctaUrl)}" target="_blank" style="text-decoration: none; color: #111111; font-size: 30px; font-weight: 900; letter-spacing: -0.045em; font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
-                      Sitoh<span style="display: inline-block; margin-left: 3px; padding: 1px 8px; background-color: #b9d9ea; border: 1.5px solid #111111; border-radius: 999px; font-size: 20px; line-height: 1.1; vertical-align: middle;">!</span>
-                    </a>
-                  </td>
-                  <td align="right" valign="middle" style="font-size: 12px; font-weight: 600; color: #55554f;">
-                    Siti web per chi lavora davvero
-                  </td>
-                </tr>
-              </table>
+            <td style="padding: 0 0 16px 0;">
+              <a href="${escapeHtml(ctaUrl)}" target="_blank" style="text-decoration: none; color: #111111; font-size: 24px; font-weight: 900; letter-spacing: -0.04em;">
+                Sitoh<span style="display: inline-block; margin-left: 2px; padding: 0 7px; background-color: #b9d9ea; border-radius: 999px; font-size: 18px; line-height: 1.25; color: #111111;">!</span>
+              </a>
+              <span style="margin-left: 10px; font-size: 12px; color: #70706a;">Siti web per chi lavora davvero</span>
             </td>
           </tr>
 
-          <!-- Friendly Sky-Blue Intro Bubble (Sitoh! TOH style) -->
+          <!-- Saluto semplice + Intro -->
           <tr>
-            <td style="padding: 26px 28px 16px 28px;">
-              <div style="background-color: #b9d9ea; border: 1.5px solid #111111; border-radius: 4px 16px 16px 16px; padding: 16px 18px; font-size: 15px; line-height: 1.55; color: #111111;">
-                <strong style="display: block; font-size: 17px; margin-bottom: 6px;">👋 Ciao ${safeName}!</strong>
-                ${escapeHtml(introText).replace(/\n/g, '<br />')}
-              </div>
+            <td style="padding: 0 0 12px 0; font-size: 15px; line-height: 1.6; color: #1c1c1a;">
+              <p style="margin: 0 0 10px 0; font-size: 17px; font-weight: 700; color: #111111;">Ciao!</p>
+              <p style="margin: 0;">${escapeHtml(rawIntro).replace(/\n/g, '<br />')}</p>
             </td>
           </tr>
 
-          <!-- Audit Findings Box -->
+          <!-- Punti notati sul sito (sfondo morbido, zero bordi) -->
           ${
             issuesListHtml
               ? `
           <tr>
-            <td style="padding: 6px 28px 18px 28px;">
-              <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #55554f; margin-bottom: 8px;">
-                🔍 Cosa abbiamo notato${safeDomain ? ` su <span style="font-family: monospace; color: #111111;">${safeDomain}</span>` : ''}
+            <td style="padding: 4px 0 14px 0;">
+              <div style="background-color: #faf8f4; border-radius: 8px; padding: 12px 14px;">
+                <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #66665f; margin-bottom: 6px;">
+                  Cosa abbiamo notato${safeDomain ? ` su ${safeDomain}` : ''}
+                </div>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  ${issuesListHtml}
+                </table>
               </div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #fffaf8; border: 1px solid #e6ddd5; border-left: 4px solid #e5484d; border-radius: 10px; padding: 10px 14px;">
-                ${issuesListHtml}
-              </table>
             </td>
           </tr>`
               : ''
           }
 
-          <!-- Solution Copy -->
+          <!-- Proposta + 3 passi compatti + Prezzo -->
           <tr>
-            <td style="padding: 4px 28px 18px 28px; font-size: 15px; line-height: 1.6; color: #2b2b28;">
-              ${escapeHtml(closingText).replace(/\n/g, '<br />')}
+            <td style="padding: 0 0 18px 0; font-size: 15px; line-height: 1.6; color: #1c1c1a;">
+              <p style="margin: 0 0 12px 0;">${escapeHtml(closingText).replace(/\n/g, '<br />')}</p>
+              <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #111111;">Come funziona (zero sbatti):</p>
+              <p style="margin: 0; font-size: 14px; line-height: 1.65; color: #33332f;">
+                <strong>1.</strong> Prepariamo prima la demo gratuita con i vostri contenuti reali.<br />
+                <strong>2.</strong> La guardate con calma e la sistemiamo insieme.<br />
+                <strong>3.</strong> Se vi piace va online, altrimenti amici come prima.
+              </p>
+              ${pricingLineHtml}
             </td>
           </tr>
 
-          <!-- 3 Steps: Tre passi. Zero sbatti. -->
+          <!-- Pulsanti SÌ / NO chiari, compatti, senza bordi pesanti -->
           <tr>
-            <td style="padding: 0 28px 22px 28px;">
-              <div style="font-size: 17px; font-weight: 800; color: #111111; margin-bottom: 10px;">
-                Tre passi. Zero sbatti.
+            <td style="padding: 4px 0 18px 0;">
+              <div style="margin-bottom: 10px;">
+                <a href="${escapeHtml(yesHref)}" style="display: inline-block; background-color: #22a05b; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 13px 22px; border-radius: 8px;">
+                  ${escapeHtml(yesCtaText)}
+                </a>
               </div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                <tr>
-                  <td width="33%" valign="top" style="padding: 10px; background-color: #faf8f4; border: 1px solid #d8d4cc; border-radius: 10px;">
-                    <div style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background-color: #111111; color: #faf8f4; border-radius: 50%; font-size: 12px; font-weight: 800; margin-bottom: 6px;">1</div>
-                    <div style="font-size: 13px; font-weight: 800; color: #111111; margin-bottom: 3px;">Prepariamo la demo</div>
-                    <div style="font-size: 12px; color: #55554f; line-height: 1.4;">Con i vostri servizi, foto, orari e contatti reali.</div>
-                  </td>
-                  <td width="8"></td>
-                  <td width="33%" valign="top" style="padding: 10px; background-color: #faf8f4; border: 1px solid #d8d4cc; border-radius: 10px;">
-                    <div style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background-color: #111111; color: #faf8f4; border-radius: 50%; font-size: 12px; font-weight: 800; margin-bottom: 6px;">2</div>
-                    <div style="font-size: 13px; font-weight: 800; color: #111111; margin-bottom: 3px;">Decidi con calma</div>
-                    <div style="font-size: 12px; color: #55554f; line-height: 1.4;">La guardi senza impegno e la sistemiamo insieme.</div>
-                  </td>
-                  <td width="8"></td>
-                  <td width="33%" valign="top" style="padding: 10px; background-color: #faf8f4; border: 1px solid #d8d4cc; border-radius: 10px;">
-                    <div style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background-color: #2fb36b; color: #ffffff; border-radius: 50%; font-size: 12px; font-weight: 800; margin-bottom: 6px;">3</div>
-                    <div style="font-size: 13px; font-weight: 800; color: #111111; margin-bottom: 3px;">Online e resta tuo</div>
-                    <div style="font-size: 12px; color: #55554f; line-height: 1.4;">Dominio intestato a te, accessi e copia completa.</div>
-                  </td>
-                </tr>
-              </table>
+              <div style="font-size: 12px; color: #70706a; margin-bottom: 12px;">
+                Cliccando si apre la mail già pronta con scritto <strong>«SÌ, MI INTERESSA!»</strong> — basta premere Invia.
+              </div>
+              <div>
+                <a href="${safeNoUrl}" target="_blank" style="display: inline-block; background-color: #f3f2ee; color: #55554f; text-decoration: none; font-weight: 600; font-size: 13px; padding: 8px 14px; border-radius: 6px;">
+                  ${escapeHtml(noCtaText)}
+                </a>
+              </div>
             </td>
           </tr>
 
-          <!-- Transparent Price Card -->
-          ${pricingBlockHtml}
-
-          <!-- SUPER EVIDENT TWO-CHOICE RESPONSE BOX (SÌ / NO) -->
+          <!-- Firma e link puliti -->
           <tr>
-            <td style="padding: 0 28px 22px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f0f9f4; border: 2px solid #111111; border-radius: 16px; box-shadow: 4px 4px 0 #b9d9ea;">
-                <tr>
-                  <td align="center" style="padding: 20px 18px 18px 18px; font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;">
-                    <div style="font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #1e7a48; margin-bottom: 6px;">
-                      ⚡ Rispondi con un solo click — Zero impegno
-                    </div>
-                    <div style="font-size: 16px; font-weight: 800; color: #111111; margin-bottom: 16px;">
-                      Vuoi vedere la demo gratuita del nuovo sito di ${safeName}?
-                    </div>
-
-                    <!-- YES BUTTON (Pre-filled Mailto with big YES) -->
-                    <div style="margin-bottom: 14px;">
-                      <a href="${escapeHtml(yesHref)}" style="display: inline-block; background-color: #2fb36b; color: #ffffff; text-decoration: none; font-weight: 900; font-size: 16px; padding: 15px 28px; border-radius: 999px; border: 2px solid #111111; box-shadow: 4px 4px 0 #111111;">
-                        ${escapeHtml(yesCtaText)}
-                      </a>
-                    </div>
-
-                    <div style="font-size: 12px; color: #55554f; margin-bottom: 14px;">
-                      (Si apre subito la tua mail già pre-compilata con un bel <strong>«SÌ, MI INTERESSA!»</strong> — ti basta premere Invia!)
-                    </div>
-
-                    <!-- NO BUTTON (Opens FOMO landing & moves to pipeline NO) -->
-                    <div>
-                      <a href="${safeNoUrl}" target="_blank" style="display: inline-block; background-color: #faf8f4; color: #55554f; text-decoration: none; font-weight: 700; font-size: 13px; padding: 9px 20px; border-radius: 999px; border: 1.5px solid #b5b5ae;">
-                        ❌ ${escapeHtml(noCtaText)}
-                      </a>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <tr>
-            <td align="center" style="padding: 0 28px 22px 28px; font-size: 13px; color: #55554f; line-height: 1.5;">
-              Vuoi prima curiosare come lavoriamo? <a href="${escapeHtml(ctaUrl)}" target="_blank" style="color: #111111; font-weight: 700; text-decoration: underline;">Scopri Sitoh! su www.sitoh.it →</a>
-              ${senderPhone ? `<br />Se preferisci a voce o WhatsApp: <strong style="color: #111111;">${escapeHtml(senderPhone)}</strong>` : ''}
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #faf8f4; border-top: 1px solid #d8d4cc; padding: 16px 28px; font-size: 12px; color: #6f6f67; line-height: 1.5;">
-              <strong style="color: #111111;">${escapeHtml(senderName)}</strong> · <a href="${escapeHtml(ctaUrl)}" target="_blank" style="color: #3d6f8a; text-decoration: underline;">www.sitoh.it</a><br />
-              Sitoh! — da un'idea di ShinyUp.<br />
-              <span style="font-size: 11px; color: #77776f;">
-                Non ti interessa? Clicca «No, non mi interessa» qui sopra o rispondi «no grazie» e non ti disturbiamo più, promesso!
+            <td style="padding: 12px 0 0 0; font-size: 13px; line-height: 1.55; color: #66665f;">
+              Un saluto,<br />
+              <strong style="color: #111111;">${escapeHtml(senderName)}</strong> · <a href="${escapeHtml(ctaUrl)}" target="_blank" style="color: #2b6cb0; text-decoration: none;">www.sitoh.it</a>${senderPhone ? ` · ${escapeHtml(senderPhone)}` : ''}<br />
+              <span style="font-size: 11px; color: #8c8c85;">
+                Non vi interessa? Cliccate «${escapeHtml(noCtaText)}» qui sopra o rispondete «no grazie» e non vi riscriveremo più.
               </span>
             </td>
           </tr>
@@ -334,34 +257,32 @@ export function buildSitohPlainText({
   showPricing = true
 }) {
   const domain = cleanDomainDisplay(website);
-  const introText = customIntro?.trim() || buildDefaultSitohIntro({ name: businessName, website });
+  const rawIntro = (customIntro?.trim() || buildDefaultSitohIntro({ name: businessName, website }))
+    .replace(/^(?:👋\s*)?ciao[^!.\n]{0,60}[!.]\s*/i, '');
   const closingText =
     customClosing?.trim() ||
-    'Non ti chiediamo di immaginarlo: se vuoi, ti prepariamo una demo gratuita del vostro nuovo sito con i vostri testi, orari e contatti. La guardi con calma, senza alcun impegno, e decidi solo se ti piace.';
+    'Se vi va, vi prepariamo una demo gratuita del vostro nuovo sito con testi, orari e contatti reali. La guardate con calma, senza alcun impegno, e decidete solo se vi piace.';
 
   return [
-    `Ciao ${businessName || 'team'}!`,
+    'Ciao!',
     '',
-    introText,
+    rawIntro,
     '',
     issues.length > 0 ? `Cosa abbiamo notato${domain ? ` su ${domain}` : ''}:` : '',
     ...issues.map(i => `- ${i}`),
     '',
     closingText,
     '',
-    'Tre passi. Zero sbatti:',
-    '1) Prepariamo prima la demo con i vostri servizi, orari e contatti.',
-    '2) La guardi con calma e la sistemiamo insieme.',
-    '3) Va online e resta tuo (dominio intestato a te, accessi e file completi).',
-    showPricing ? '\nPrezzo trasparente: solo 99 €/mese per 12 mesi (+ IVA). Dopo il primo anno il sito resta tuo al 100%.' : '',
+    'Come funziona:',
+    '1. Prepariamo prima la demo gratuita con i vostri contenuti reali.',
+    '2. La guardate con calma e la sistemiamo insieme.',
+    '3. Se vi piace va online, altrimenti amici come prima.',
+    showPricing ? '\nPrezzo: solo 99 €/mese per 12 mesi (+ IVA). Dopo il primo anno il sito, il dominio e tutti i file restano vostri al 100%.' : '',
     '',
-    '✅ SÌ, MI INTERESSA! → Rispondi a questa email scrivendo "SÌ, fammi vedere la demo!"',
-    noUrl ? `❌ No, non mi interessa → ${noUrl}` : '❌ Non ti interessa? Rispondi "no grazie" e non ti disturbiamo più.',
+    'SÌ, MI INTERESSA! -> Rispondi a questa email scrivendo "SÌ, fammi vedere la demo!"',
+    noUrl ? `No, non mi interessa -> ${noUrl}` : 'Non vi interessa? Rispondete "no grazie" e non vi riscriveremo più.',
     '',
-    `Scopri come funziona: ${ctaUrl}`,
-    senderPhone ? `Telefono / WhatsApp: ${senderPhone}` : '',
-    '',
-    `${senderName} — Sitoh! (www.sitoh.it)`
+    `${senderName} — www.sitoh.it${senderPhone ? ` — ${senderPhone}` : ''}`
   ]
     .filter(line => line !== null && line !== undefined)
     .join('\n');

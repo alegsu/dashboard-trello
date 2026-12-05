@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>✉️ v2.71.1 — Restyling Mail Sitoh!: Saluto Naturale &quot;Ciao!&quot;, Compatta e Senza Bordi</h4>
+                <ul style={noteUlStyle}>
+                  <li>💬 <strong>Saluto Pulito &amp; Zero Ripetizioni:</strong> Eliminato il doppio saluto &quot;Ciao Pizzeria…&quot;; la mail ora apre con un semplice e naturale <strong>&quot;Ciao!&quot;</strong> seguito direttamente da <em>&quot;Abbiamo dato un&apos;occhiata al vostro sito…&quot;</em>.</li>
+                  <li>📄 <strong>Layout Essenziale, Compatto e Senza Bordi:</strong> Rimossi tutti i bordi neri, le ombre e le scatole annidate; impaginazione leggera, moderna e facilissima da leggere su qualsiasi client email e smartphone, mantenendo ben evidenti i pulsanti <strong>SÌ</strong> e <strong>No</strong>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>📐 v2.71.0 — Interfaccia Commerciale Compatta, Professionale &amp; Massima Altezza Tabella</h4>
                 <ul style={noteUlStyle}>
                   <li>📏 <strong>+200px di Spazio Verticale per le Liste:</strong> Barra Commerciale compattata su una sola riga (44px), pannelli <em>Analizza sito</em> e <em>Ricerca Places</em> richiusi di default (si aprono solo al click), barra selezione multipla che sostituisce sul posto la barra filtri senza spingere giù la tabella e intestazioni tabella fisse (<code>sticky</code>).</li>

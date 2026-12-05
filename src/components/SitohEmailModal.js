@@ -55,7 +55,7 @@ export default function SitohEmailModal({
   const [customSubjectOverride, setCustomSubjectOverride] = useState('');
   const [customIntroOverride, setCustomIntroOverride] = useState('');
   const [customClosing, setCustomClosing] = useState(
-    'Non ti chiediamo di immaginarlo: se vuoi, ti prepariamo una demo gratuita del vostro nuovo sito con i vostri testi, orari e contatti. La guardi con calma, senza alcun impegno, e decidi solo se ti piace.'
+    'Se vi va, vi prepariamo una demo gratuita del vostro nuovo sito con testi, orari e contatti reali. La guardate con calma, senza alcun impegno, e decidete solo se vi piace.'
   );
   const [yesCtaText, setYesCtaText] = useState('✅ SÌ, MI INTERESSA! Fammi vedere la demo →');
   const [noCtaText, setNoCtaText] = useState('No, non mi interessa');
