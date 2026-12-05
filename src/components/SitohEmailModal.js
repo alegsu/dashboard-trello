@@ -69,9 +69,23 @@ export default function SitohEmailModal({
 
   // Outreach history & IMAP reply monitor state
   const [history, setHistory] = useState([]);
-  const [historyStats, setHistoryStats] = useState({ total: 0, sent: 0, replied: 0, declined: 0, errors: 0 });
+  const [historyStats, setHistoryStats] = useState({ total: 0, sent: 0, replied: 0, declined: 0, errors: 0, archived: 0 });
+  const [historySubTab, setHistorySubTab] = useState('ACTIVE_ALL'); // ACTIVE_ALL | REPLIED | SENT | DECLINED | ARCHIVED
   const [checkingReplies, setCheckingReplies] = useState(false);
   const [replyCheckMsg, setReplyCheckMsg] = useState('');
+
+  const handleToggleArchiveEmail = async (id, archived) => {
+    try {
+      const res = await fetch('/api/lwa/outreach', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace: activeWorkspace, ids: [id], archived })
+      });
+      if (res.ok) {
+        await loadConfigAndHistory();
+      }
+    } catch {}
+  };
 
   const onOutreachUpdatedRef = useRef(onOutreachUpdated);
   useEffect(() => {
@@ -717,23 +731,43 @@ export default function SitohEmailModal({
             </div>
           ) : tab === 'history' ? (
             /* ==================== OUTREACH HISTORY & IMAP REPLY MONITOR ==================== */
-            <div style={{ flex: 1, padding: '1.2rem 1.5rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.8rem' }}>
-                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', fontSize: '0.8rem' }}>
-                    Inviate totali: <strong>{historyStats.total}</strong>
-                  </span>
-                  <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(16,185,129,0.14)', border: '1px solid rgba(16,185,129,0.4)', color: '#34d399', fontSize: '0.8rem' }}>
-                    💬 Risposte ricevute: <strong>{historyStats.replied}</strong>
-                  </span>
-                  <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.8rem' }}>
-                    🚫 Click NO (Pipeline NO): <strong>{historyStats.declined || 0}</strong>
-                  </span>
-                  {historyStats.errors > 0 && (
-                    <span style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.4)', color: '#f87171', fontSize: '0.8rem' }}>
-                      ⚠️ Errori: <strong>{historyStats.errors}</strong>
-                    </span>
-                  )}
+            <div style={{ flex: 1, padding: '1.1rem 1.4rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.7rem' }}>
+                <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-color)', gap: '3px', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'ACTIVE_ALL', label: '📋 Attive', count: history.filter(e => !e.archivedAt).length },
+                    { id: 'REPLIED', label: '💬 Risposte', count: history.filter(e => !e.archivedAt && e.status === 'REPLIED').length },
+                    { id: 'SENT', label: '⏳ In attesa', count: history.filter(e => !e.archivedAt && e.status === 'SENT').length },
+                    { id: 'DECLINED', label: '🚫 NO / Errori', count: history.filter(e => !e.archivedAt && (e.status === 'DECLINED' || e.status === 'ERROR')).length },
+                    { id: 'ARCHIVED', label: '📦 Archiviate', count: history.filter(e => Boolean(e.archivedAt)).length }
+                  ].map((st) => {
+                    const active = historySubTab === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setHistorySubTab(st.id)}
+                        style={{
+                          padding: '0.35rem 0.7rem',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: active ? '#f97316' : 'transparent',
+                          color: active ? '#fff' : 'var(--text-secondary)',
+                          fontWeight: active ? 700 : 600,
+                          fontSize: '0.76rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px'
+                        }}
+                      >
+                        <span>{st.label}</span>
+                        <span style={{ fontSize: '0.67rem', padding: '1px 5px', borderRadius: '999px', background: active ? 'rgba(0,0,0,0.22)' : 'var(--bg-primary)' }}>
+                          {st.count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <button
@@ -741,78 +775,110 @@ export default function SitohEmailModal({
                   disabled={checkingReplies}
                   onClick={handleCheckReplies}
                   style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '8px',
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '7px',
                     border: 'none',
-                    background: '#6366f1',
+                    background: '#f97316',
                     color: '#fff',
                     fontWeight: 700,
-                    fontSize: '0.82rem',
+                    fontSize: '0.79rem',
                     cursor: checkingReplies ? 'wait' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px'
                   }}
                 >
-                  <RefreshCw size={14} /> {checkingReplies ? 'Controllo casella IMAP…' : 'Controlla Risposte (Server Entrata IMAP)'}
+                  <RefreshCw size={13} /> {checkingReplies ? 'Controllo IMAP…' : 'Controlla Risposte (IMAP)'}
                 </button>
               </div>
 
               {replyCheckMsg && (
-                <div style={{ padding: '0.65rem 0.9rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+                <div style={{ padding: '0.6rem 0.85rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', fontSize: '0.8rem', color: 'var(--text-primary)' }}>
                   {replyCheckMsg}
                 </div>
               )}
 
-              {history.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '10px' }}>
-                  <Mail size={32} style={{ opacity: 0.45, marginBottom: '0.5rem' }} />
-                  <div>Nessuna email inviata finora nello spazio <strong>{activeWorkspace}</strong>.</div>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                  {history.map((em) => {
-                    const isReplied = em.status === 'REPLIED';
-                    const isDeclined = em.status === 'DECLINED';
-                    const isError = em.status === 'ERROR';
-                    return (
-                      <div
-                        key={em.id}
-                        style={{
-                          padding: '0.85rem 1rem',
-                          borderRadius: '10px',
-                          background: 'var(--bg-secondary)',
-                          border: isReplied ? '1px solid rgba(16,185,129,0.55)' : (isDeclined || isError) ? '1px solid rgba(239,68,68,0.45)' : '1px solid var(--border-color)',
-                          borderLeft: `4px solid ${isReplied ? '#10b981' : (isDeclined || isError) ? '#ef4444' : '#38bdf8'}`,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.35rem'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{em.businessName}</strong>
-                            <span style={{ fontSize: '0.76rem', color: '#38bdf8' }}>{em.toEmail}</span>
-                            {em.website && (
-                              <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>({em.website.replace(/^https?:\/\//i, '')})</span>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                              Inviata il {new Date(em.sentAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '0.72rem',
-                                fontWeight: 800,
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: isReplied ? 'rgba(16,185,129,0.18)' : (isDeclined || isError) ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.16)',
-                                color: isReplied ? '#34d399' : (isDeclined || isError) ? '#f87171' : '#7dd3fc'
-                              }}
-                            >
-                              {isReplied ? '💬 Risposta ricevuta!' : isDeclined ? '🚫 Click NO → Pipeline NO' : isError ? '⚠️ Errore invio' : '✉️ Inviata'}
-                            </span>
+              {(() => {
+                const visibleHistory = history.filter((em) => {
+                  if (historySubTab === 'ARCHIVED') return Boolean(em.archivedAt);
+                  if (em.archivedAt) return false;
+                  if (historySubTab === 'REPLIED') return em.status === 'REPLIED';
+                  if (historySubTab === 'SENT') return em.status === 'SENT';
+                  if (historySubTab === 'DECLINED') return em.status === 'DECLINED' || em.status === 'ERROR';
+                  return true;
+                });
+
+                if (visibleHistory.length === 0) {
+                  return (
+                    <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: '10px', fontSize: '0.84rem' }}>
+                      <Mail size={28} style={{ opacity: 0.45, marginBottom: '0.5rem' }} />
+                      <div>{historySubTab === 'ARCHIVED' ? 'Nessuna email archiviata.' : 'Nessuna email in questa scheda.'}</div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                    {visibleHistory.map((em) => {
+                      const isReplied = em.status === 'REPLIED';
+                      const isDeclined = em.status === 'DECLINED';
+                      const isError = em.status === 'ERROR';
+                      const isArchived = Boolean(em.archivedAt);
+                      return (
+                        <div
+                          key={em.id}
+                          style={{
+                            padding: '0.8rem 1rem',
+                            borderRadius: '10px',
+                            background: 'var(--bg-secondary)',
+                            border: isReplied ? '1px solid rgba(16,185,129,0.55)' : (isDeclined || isError) ? '1px solid rgba(239,68,68,0.45)' : '1px solid var(--border-color)',
+                            borderLeft: `4px solid ${isReplied ? '#10b981' : (isDeclined || isError) ? '#ef4444' : '#38bdf8'}`,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.35rem'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>{em.businessName}</strong>
+                              <span style={{ fontSize: '0.75rem', color: '#38bdf8' }}>{em.toEmail}</span>
+                              {em.website && (
+                                <span style={{ fontSize: '0.71rem', color: 'var(--text-secondary)' }}>({em.website.replace(/^https?:\/\//i, '')})</span>
+                              )}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <span style={{ fontSize: '0.71rem', color: 'var(--text-secondary)' }}>
+                                {new Date(em.sentAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '0.71rem',
+                                  fontWeight: 700,
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  background: isReplied ? 'rgba(16,185,129,0.18)' : (isDeclined || isError) ? 'rgba(239,68,68,0.18)' : 'rgba(56,189,248,0.16)',
+                                  color: isReplied ? '#34d399' : (isDeclined || isError) ? '#f87171' : '#7dd3fc'
+                                }}
+                              >
+                                {isReplied ? '💬 Risposta' : isDeclined ? '🚫 Click NO' : isError ? '⚠️ Errore' : '✉️ In attesa'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleArchiveEmail(em.id, !isArchived)}
+                                title={isArchived ? 'Ripristina nelle mail attive' : 'Nascondi / archivia questa email'}
+                                style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  border: '1px solid var(--border-color)',
+                                  background: 'var(--bg-primary)',
+                                  color: isArchived ? '#34d399' : 'var(--text-secondary)',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {isArchived ? '↩️ Ripristina' : '📦 Nascondi'}
+                              </button>
                           </div>
                         </div>
 
@@ -845,7 +911,8 @@ export default function SitohEmailModal({
                     );
                   })}
                 </div>
-              )}
+                );
+              })()}
             </div>
           ) : (
             /* ==================== SMTP & IMAP SERVER SETTINGS ==================== */

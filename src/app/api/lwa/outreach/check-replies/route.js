@@ -189,6 +189,7 @@ export async function POST(request) {
                 data: {
                   status: 'REPLIED',
                   repliedAt: msgDate,
+                  archivedAt: null,
                   replyFrom: env.from?.[0]?.address || fromAddr,
                   replySubject: String(env.subject || '').slice(0, 220),
                   replySnippet: cleanSnippet || '(Risposta ricevuta nella casella IMAP)'

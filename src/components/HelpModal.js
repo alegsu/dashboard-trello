@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>✨ v2.70.0 — Restyling UX Commerciale Unificato, Tool Mail Solo su Sitoh! &amp; Archivio Mail a Tab</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔒 <strong>Tool Mail Sitoh! Nascosto su Daphlab &amp; ShinyUp:</strong> Il compositore <em>Mail Sitoh!</em>, il tab <em>📬 Mail Sitoh!</em>, <em>Server Mail</em> e i filtri mail in Pipeline ora compaiono <strong>esclusivamente nello spazio Sitoh!</strong>, lasciando Daphlab e ShinyUp puliti e focalizzati.</li>
+                  <li>📦 <strong>Tab &amp; Archivio Mail Vecchie / Inviate (<code>archivedAt</code>):</strong> Nel registro <strong>📬 Mail Sitoh!</strong> trovi ora schede dedicate (<em>📋 Attive</em>, <em>💬 Risposte</em>, <em>⏳ In Attesa</em>, <em>🚫 Rifiutate / Errori</em>, <em>📦 Archiviate</em>), filtro per data (7gg / 30gg / &gt;14gg / &gt;30gg) e pulsanti 1-click per nascondere singole mail, selezionate, vecchie (&gt;14gg) o tutti i NO (ripristinabili in qualsiasi momento!).</li>
+                  <li>🎨 <strong>UX Commerciale Più Chiara, Logica e Coerente:</strong> Tab ordinati secondo il funnel reale (<em>🔬 Ricerca &amp; Analisi → 🎯 Opportunità → 📬 Mail Sitoh! → 🤝 Pipeline → 📆 Appuntamenti</em>), stile grafico unificato col colore dello spazio attivo, switcher pulito in LWA tra <em>Analisi Singolo Sito</em> e <em>Ricerca Massiva Places</em> e toolbar filtri ordinata su 2 righe.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>📬 v2.69.0 — Registro Completo &quot;Mail Inviate&quot; in Commerciale (Stato, Risposte, Pipeline &amp; Export Excel)</h4>
                 <ul style={noteUlStyle}>
                   <li>📋 <strong>Nuova Vista Dedicata &quot;📬 Mail Inviate&quot;:</strong> Nel modulo Commerciale trovi ora il tab dedicato con la lista completa di tutte le attività a cui è stata inviata la mail, con data/ora invio, sito, indirizzo contattato, oggetto, stato (<em>In attesa / Risposta ricevuta / Click NO / Errore</em>) e la colonna live attuale in Pipeline.</li>

@@ -66,12 +66,17 @@ export async function GET(request) {
       };
     });
 
+    const activeEmails = enrichedEmails.filter(e => !e.archivedAt);
+    const archivedEmails = enrichedEmails.filter(e => Boolean(e.archivedAt));
+
     const stats = {
-      total: enrichedEmails.length,
-      sent: enrichedEmails.filter(e => e.status === 'SENT').length,
-      replied: enrichedEmails.filter(e => e.status === 'REPLIED').length,
-      declined: enrichedEmails.filter(e => e.status === 'DECLINED').length,
-      errors: enrichedEmails.filter(e => e.status === 'ERROR').length
+      total: activeEmails.length,
+      allTotal: enrichedEmails.length,
+      archived: archivedEmails.length,
+      sent: activeEmails.filter(e => e.status === 'SENT').length,
+      replied: activeEmails.filter(e => e.status === 'REPLIED').length,
+      declined: activeEmails.filter(e => e.status === 'DECLINED').length,
+      errors: activeEmails.filter(e => e.status === 'ERROR').length
     };
 
     return NextResponse.json({ emails: enrichedEmails, stats });
@@ -261,5 +266,43 @@ export async function POST(request) {
   } catch (error) {
     console.error('[LWA Outreach POST]', error);
     return NextResponse.json({ error: error.message || 'Errore durante invio email' }, { status: 500 });
+  }
+}
+
+// PATCH /api/lwa/outreach - Nasconde/archivia o ripristina email inviate (singole, selezionate, vecchie o rifiutate)
+export async function PATCH(request) {
+  try {
+    const body = await request.json();
+    const workspace = String(body.workspace || 'Sitoh!').trim() || 'Sitoh!';
+    const archived = body.archived !== false; // true = archivia/nascondi, false = ripristina
+    const ids = Array.isArray(body.ids) ? body.ids.filter(Boolean) : [];
+    const olderThanDays = Number(body.olderThanDays || 0);
+    const statusTarget = body.statusTarget ? String(body.statusTarget).trim().toUpperCase() : '';
+
+    const where = { workspace };
+
+    if (ids.length > 0) {
+      where.id = { in: ids };
+    } else if (olderThanDays > 0) {
+      const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+      where.sentAt = { lte: cutoff };
+      where.archivedAt = null;
+      if (statusTarget) where.status = statusTarget;
+    } else if (statusTarget) {
+      where.status = statusTarget;
+      where.archivedAt = null;
+    } else {
+      return NextResponse.json({ error: 'Specifica ids, olderThanDays o statusTarget' }, { status: 400 });
+    }
+
+    const result = await prisma.lwaOutreachEmail.updateMany({
+      where,
+      data: { archivedAt: archived ? new Date() : null }
+    });
+
+    return NextResponse.json({ updatedCount: result.count, archived });
+  } catch (error) {
+    console.error('[LWA Outreach PATCH]', error);
+    return NextResponse.json({ error: error.message || 'Errore aggiornamento archivio email' }, { status: 500 });
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
-import { RefreshCw, Download, Mail, Eye, ExternalLink, Search, X } from 'lucide-react';
+import { RefreshCw, Download, Mail, Eye, ExternalLink, Search, X, Archive, ArchiveRestore } from 'lucide-react';
 
 function formatItDateTime(iso) {
   if (!iso) return '—';
@@ -16,37 +16,44 @@ function formatItDateTime(iso) {
   });
 }
 
+function getAgeDays(iso) {
+  if (!iso) return 0;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Math.max(0, Math.floor(ms / (1000 * 60 * 60 * 24)));
+}
+
 function StatusBadge({ status }) {
   if (status === 'REPLIED') {
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, background: 'rgba(16,185,129,0.2)', color: '#34d399', border: '1px solid rgba(16,185,129,0.45)', whiteSpace: 'nowrap' }}>
-        💬 Risposta ricevuta
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, background: 'rgba(16,185,129,0.16)', color: '#34d399', border: '1px solid rgba(16,185,129,0.4)', whiteSpace: 'nowrap' }}>
+        💬 Risposta
       </span>
     );
   }
   if (status === 'DECLINED') {
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, background: 'rgba(239,68,68,0.18)', color: '#f87171', border: '1px solid rgba(239,68,68,0.45)', whiteSpace: 'nowrap' }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.4)', whiteSpace: 'nowrap' }}>
         🚫 Click NO
       </span>
     );
   }
   if (status === 'ERROR') {
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, background: 'rgba(245,158,11,0.18)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.45)', whiteSpace: 'nowrap' }}>
-        ⚠️ Errore invio
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, background: 'rgba(245,158,11,0.15)', color: '#fbbf24', border: '1px solid rgba(245,158,11,0.4)', whiteSpace: 'nowrap' }}>
+        ⚠️ Errore
       </span>
     );
   }
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, background: 'rgba(56,189,248,0.16)', color: '#7dd3fc', border: '1px solid rgba(56,189,248,0.4)', whiteSpace: 'nowrap' }}>
-      ✉️ Inviata (in attesa)
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 600, background: 'rgba(56,189,248,0.14)', color: '#7dd3fc', border: '1px solid rgba(56,189,248,0.35)', whiteSpace: 'nowrap' }}>
+      ✉️ In attesa
     </span>
   );
 }
 
 export default function OutreachListView({
   activeWorkspace = 'Sitoh!',
+  workspaceColor = '#f97316',
   emails = [],
   stageBySlug = {},
   leads = [],
@@ -54,20 +61,27 @@ export default function OutreachListView({
   onGoToAnalyzer,
   onRefreshAll
 }) {
+  // Clean segmented tabs: ACTIVE_ALL | REPLIED | SENT | DECLINED | ARCHIVED
+  const [activeTab, setActiveTab] = useState('ACTIVE_ALL');
+  const [ageFilter, setAgeFilter] = useState('ALL'); // ALL | LAST_7 | LAST_30 | OLDER_14 | OLDER_30
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedIds, setSelectedIds] = useState([]);
   const [checkingReplies, setCheckingReplies] = useState(false);
-  const [checkFeedback, setCheckFeedback] = useState('');
+  const [archiving, setArchiving] = useState(false);
+  const [feedback, setFeedback] = useState('');
   const [previewEmail, setPreviewEmail] = useState(null);
 
-  const stats = useMemo(() => ({
-    total: emails.length,
-    uniqueCompanies: new Set(emails.map(e => (e.toEmail || e.businessName || '').trim().toLowerCase())).size,
-    sent: emails.filter(e => e.status === 'SENT').length,
-    replied: emails.filter(e => e.status === 'REPLIED').length,
-    declined: emails.filter(e => e.status === 'DECLINED').length,
-    errors: emails.filter(e => e.status === 'ERROR').length
-  }), [emails]);
+  const activeEmails = useMemo(() => emails.filter(e => !e.archivedAt), [emails]);
+  const archivedEmails = useMemo(() => emails.filter(e => Boolean(e.archivedAt)), [emails]);
+
+  const counts = useMemo(() => ({
+    activeAll: activeEmails.length,
+    replied: activeEmails.filter(e => e.status === 'REPLIED').length,
+    sent: activeEmails.filter(e => e.status === 'SENT').length,
+    declined: activeEmails.filter(e => e.status === 'DECLINED' || e.status === 'ERROR').length,
+    archived: archivedEmails.length,
+    olderThan14Active: activeEmails.filter(e => e.status !== 'REPLIED' && getAgeDays(e.sentAt) >= 14).length
+  }), [activeEmails, archivedEmails]);
 
   const leadsById = useMemo(() => new Map(leads.map(l => [l.id, l])), [leads]);
   const leadsByEmail = useMemo(() => {
@@ -80,8 +94,20 @@ export default function OutreachListView({
 
   const filteredEmails = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return emails.filter(item => {
-      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+    const base = activeTab === 'ARCHIVED' ? archivedEmails : activeEmails;
+    return base.filter(item => {
+      if (activeTab === 'REPLIED' && item.status !== 'REPLIED') return false;
+      if (activeTab === 'SENT' && item.status !== 'SENT') return false;
+      if (activeTab === 'DECLINED' && item.status !== 'DECLINED' && item.status !== 'ERROR') return false;
+
+      if (ageFilter !== 'ALL') {
+        const age = getAgeDays(item.sentAt);
+        if (ageFilter === 'LAST_7' && age > 7) return false;
+        if (ageFilter === 'LAST_30' && age > 30) return false;
+        if (ageFilter === 'OLDER_14' && age < 14) return false;
+        if (ageFilter === 'OLDER_30' && age < 30) return false;
+      }
+
       if (q) {
         const hay = [
           item.businessName,
@@ -98,11 +124,64 @@ export default function OutreachListView({
       }
       return true;
     });
-  }, [emails, search, statusFilter]);
+  }, [activeEmails, archivedEmails, activeTab, ageFilter, search]);
+
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    const visibleIds = filteredEmails.map(e => e.id);
+    if (visibleIds.length > 0 && visibleIds.every(id => selectedIds.includes(id))) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleIds);
+    }
+  };
+
+  const handleArchiveAction = async ({ ids = [], olderThanDays = 0, statusTarget = '', archived = true, confirmMsg = '' }) => {
+    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    setArchiving(true);
+    setFeedback('');
+    try {
+      const res = await fetch('/api/lwa/outreach', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace: activeWorkspace,
+          ids,
+          olderThanDays,
+          statusTarget,
+          archived
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(`⚠️ ${data.error || 'Errore archiviazione'}`);
+      } else {
+        setSelectedIds([]);
+        setFeedback(
+          archived
+            ? `📦 ${data.updatedCount} ${data.updatedCount === 1 ? 'email nascosta' : 'email nascoste'} nella scheda Archiviate.`
+            : `↩️ ${data.updatedCount} ${data.updatedCount === 1 ? 'email ripristinata' : 'email ripristinate'} nelle mail attive.`
+        );
+        await onRefreshAll?.();
+      }
+    } catch {
+      setFeedback('⚠️ Errore di connessione durante archiviazione');
+    } finally {
+      setArchiving(false);
+    }
+  };
 
   const handleCheckReplies = async () => {
     setCheckingReplies(true);
-    setCheckFeedback('');
+    setFeedback('');
     try {
       const res = await fetch('/api/lwa/outreach/check-replies', {
         method: 'POST',
@@ -111,9 +190,9 @@ export default function OutreachListView({
       });
       const data = await res.json();
       if (!res.ok) {
-        setCheckFeedback(`⚠️ ${data.error || 'Errore controllo casella IMAP'}`);
+        setFeedback(`⚠️ ${data.error || 'Errore controllo casella IMAP'}`);
       } else {
-        setCheckFeedback(
+        setFeedback(
           data.newlyReplied > 0
             ? `🎉 Trovate ${data.newlyReplied} nuove risposte su ${data.checkedMessages} email IMAP — spostate automaticamente in Pipeline (🎯 Opportunità)!`
             : `✅ Controllate ${data.checkedMessages} email IMAP — nessuna nuova risposta al momento.`
@@ -121,7 +200,7 @@ export default function OutreachListView({
         await onRefreshAll?.();
       }
     } catch {
-      setCheckFeedback('⚠️ Errore di connessione durante il controllo IMAP');
+      setFeedback('⚠️ Errore di connessione durante il controllo IMAP');
     } finally {
       setCheckingReplies(false);
     }
@@ -142,7 +221,8 @@ export default function OutreachListView({
         'Attività': item.businessName,
         'Email Contattata': item.toEmail,
         'Sito Web': item.website || '',
-        'Stato Email': item.status === 'REPLIED' ? 'Risposta ricevuta' : item.status === 'DECLINED' ? 'Click NO' : item.status === 'ERROR' ? 'Errore' : 'Inviata',
+        'Stato Email': item.status === 'REPLIED' ? 'Risposta ricevuta' : item.status === 'DECLINED' ? 'Click NO' : item.status === 'ERROR' ? 'Errore' : 'In attesa',
+        'Archiviata': item.archivedAt ? 'SÌ' : 'NO',
         'Colonna Pipeline': stageLabel,
         'Oggetto Mail': item.subject || '',
         'Data Risposta': item.repliedAt ? formatItDateTime(item.repliedAt) : '',
@@ -152,204 +232,229 @@ export default function OutreachListView({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Mail Inviate');
-    XLSX.writeFile(wb, `Mail_Inviate_${activeWorkspace.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `Mail_Sitoh_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
+
+  const tabs = [
+    { id: 'ACTIVE_ALL', label: '📋 Attive', count: counts.activeAll },
+    { id: 'REPLIED', label: '💬 Risposte', count: counts.replied, highlight: counts.replied > 0 ? '#10b981' : null },
+    { id: 'SENT', label: '⏳ In Attesa', count: counts.sent },
+    { id: 'DECLINED', label: '🚫 Rifiutate / Errori', count: counts.declined },
+    { id: 'ARCHIVED', label: '📦 Archiviate', count: counts.archived }
+  ];
+
+  const isArchivedTab = activeTab === 'ARCHIVED';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-      {/* Top KPI + Actions Strip */}
-      <div style={{ padding: '0.85rem 1.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <button
-          type="button"
-          onClick={() => setStatusFilter('ALL')}
-          style={{
-            textAlign: 'left',
-            padding: '0.45rem 0.9rem',
-            background: statusFilter === 'ALL' ? 'rgba(59,130,246,0.16)' : 'var(--bg-primary)',
-            borderRadius: '8px',
-            border: statusFilter === 'ALL' ? '1px solid #3b82f6' : '1px solid var(--border-color)',
-            borderTop: '3px solid #3b82f6',
-            cursor: 'pointer',
-            color: 'inherit',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>
-            📬 Totale Mail Inviate
-          </span>
-          <strong style={{ fontSize: '1.08rem', color: 'var(--text-primary)' }}>
-            {stats.total} <span style={{ fontSize: '0.7rem', fontWeight: 500, color: 'var(--text-secondary)' }}>({stats.uniqueCompanies} aziende)</span>
-          </strong>
-        </button>
+      {/* Unified Sub-Header: Segmented Tabs + Search + Actions */}
+      <div style={{ padding: '0.75rem 1.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.7rem' }}>
+          {/* Status / Archive Segmented Tabs */}
+          <div style={{ display: 'inline-flex', background: 'var(--bg-primary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-color)', gap: '3px', flexWrap: 'wrap' }}>
+            {tabs.map(t => {
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleTabChange(t.id)}
+                  style={{
+                    padding: '0.38rem 0.75rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: active ? 700 : 600,
+                    fontSize: '0.79rem',
+                    background: active ? (t.highlight || workspaceColor) : 'transparent',
+                    color: active ? '#ffffff' : 'var(--text-secondary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    transition: 'background 0.15s ease'
+                  }}
+                >
+                  <span>{t.label}</span>
+                  <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '10px', background: active ? 'rgba(0,0,0,0.22)' : 'var(--bg-secondary)', color: active ? '#fff' : (t.highlight || 'var(--text-secondary)') }}>
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter(prev => (prev === 'SENT' ? 'ALL' : 'SENT'))}
-          style={{
-            textAlign: 'left',
-            padding: '0.45rem 0.9rem',
-            background: statusFilter === 'SENT' ? 'rgba(56,189,248,0.2)' : 'var(--bg-primary)',
-            borderRadius: '8px',
-            border: statusFilter === 'SENT' ? '1px solid #38bdf8' : '1px solid var(--border-color)',
-            borderTop: '3px solid #38bdf8',
-            cursor: 'pointer',
-            color: 'inherit',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          <span style={{ fontSize: '0.65rem', color: '#7dd3fc', textTransform: 'uppercase', fontWeight: 700 }}>
-            ✉️ In Attesa
-          </span>
-          <strong style={{ fontSize: '1.08rem', color: 'var(--text-primary)' }}>
-            {stats.sent} {statusFilter === 'SENT' ? '✓' : ''}
-          </strong>
-        </button>
+          {/* Primary Right Actions */}
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              disabled={checkingReplies}
+              onClick={handleCheckReplies}
+              style={{
+                padding: '0.42rem 0.85rem',
+                borderRadius: '7px',
+                border: 'none',
+                background: workspaceColor,
+                color: '#fff',
+                fontWeight: 700,
+                fontSize: '0.79rem',
+                cursor: checkingReplies ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <RefreshCw size={13} /> {checkingReplies ? 'Controllo IMAP…' : 'Controlla Risposte'}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter(prev => (prev === 'REPLIED' ? 'ALL' : 'REPLIED'))}
-          style={{
-            textAlign: 'left',
-            padding: '0.45rem 0.9rem',
-            background: statusFilter === 'REPLIED' ? 'rgba(16,185,129,0.22)' : 'var(--bg-primary)',
-            borderRadius: '8px',
-            border: statusFilter === 'REPLIED' ? '1px solid #10b981' : '1px solid var(--border-color)',
-            borderTop: '3px solid #10b981',
-            cursor: 'pointer',
-            color: 'inherit',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          <span style={{ fontSize: '0.65rem', color: '#34d399', textTransform: 'uppercase', fontWeight: 700 }}>
-            💬 Risposte
-          </span>
-          <strong style={{ fontSize: '1.08rem', color: stats.replied > 0 ? '#10b981' : 'var(--text-primary)' }}>
-            {stats.replied} {statusFilter === 'REPLIED' ? '✓' : ''}
-          </strong>
-        </button>
+            {filteredEmails.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                style={{
+                  padding: '0.42rem 0.78rem',
+                  borderRadius: '7px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  fontWeight: 600,
+                  fontSize: '0.79rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Download size={13} /> Excel
+              </button>
+            )}
+          </div>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter(prev => (prev === 'DECLINED' ? 'ALL' : 'DECLINED'))}
-          style={{
-            textAlign: 'left',
-            padding: '0.45rem 0.9rem',
-            background: statusFilter === 'DECLINED' ? 'rgba(239,68,68,0.2)' : 'var(--bg-primary)',
-            borderRadius: '8px',
-            border: statusFilter === 'DECLINED' ? '1px solid #ef4444' : '1px solid var(--border-color)',
-            borderTop: '3px solid #ef4444',
-            cursor: 'pointer',
-            color: 'inherit',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          <span style={{ fontSize: '0.65rem', color: '#f87171', textTransform: 'uppercase', fontWeight: 700 }}>
-            🚫 Click NO
-          </span>
-          <strong style={{ fontSize: '1.08rem', color: 'var(--text-primary)' }}>
-            {stats.declined} {statusFilter === 'DECLINED' ? '✓' : ''}
-          </strong>
-        </button>
-
-        {stats.errors > 0 && (
-          <button
-            type="button"
-            onClick={() => setStatusFilter(prev => (prev === 'ERROR' ? 'ALL' : 'ERROR'))}
-            style={{
-              textAlign: 'left',
-              padding: '0.45rem 0.9rem',
-              background: statusFilter === 'ERROR' ? 'rgba(245,158,11,0.2)' : 'var(--bg-primary)',
-              borderRadius: '8px',
-              border: statusFilter === 'ERROR' ? '1px solid #f59e0b' : '1px solid var(--border-color)',
-              borderTop: '3px solid #f59e0b',
-              cursor: 'pointer',
-              color: 'inherit',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            <span style={{ fontSize: '0.65rem', color: '#fbbf24', textTransform: 'uppercase', fontWeight: 700 }}>
-              ⚠️ Errori
-            </span>
-            <strong style={{ fontSize: '1.08rem', color: '#fbbf24' }}>
-              {stats.errors} {statusFilter === 'ERROR' ? '✓' : ''}
-            </strong>
-          </button>
-        )}
-
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.55rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        {/* Row 2: Search, Date Filter & Quick Archive Tools */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-            <Search size={14} style={{ position: 'absolute', left: '9px', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
+            <Search size={13} style={{ position: 'absolute', left: '9px', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cerca attività, email, oggetto…"
               style={{
-                padding: '0.42rem 0.7rem 0.42rem 1.9rem',
+                padding: '0.38rem 0.65rem 0.38rem 1.85rem',
                 borderRadius: '6px',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-primary)',
                 color: 'var(--text-primary)',
-                fontSize: '0.8rem',
-                width: '215px'
+                fontSize: '0.79rem',
+                width: '220px'
               }}
             />
           </div>
 
-          <button
-            type="button"
-            disabled={checkingReplies}
-            onClick={handleCheckReplies}
+          <select
+            value={ageFilter}
+            onChange={(e) => setAgeFilter(e.target.value)}
             style={{
-              padding: '0.44rem 0.9rem',
-              borderRadius: '7px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-              color: '#fff',
-              fontWeight: 700,
-              fontSize: '0.8rem',
-              cursor: checkingReplies ? 'wait' : 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px'
+              padding: '0.38rem 0.6rem',
+              borderRadius: '6px',
+              border: ageFilter !== 'ALL' ? `1px solid ${workspaceColor}` : '1px solid var(--border-color)',
+              background: 'var(--bg-primary)',
+              color: 'var(--text-primary)',
+              fontSize: '0.79rem'
             }}
           >
-            <RefreshCw size={13} /> {checkingReplies ? 'Controllo IMAP…' : 'Controlla Risposte (IMAP)'}
-          </button>
+            <option value="ALL">📅 Tutte le date</option>
+            <option value="LAST_7">Ultimi 7 giorni</option>
+            <option value="LAST_30">Ultimi 30 giorni</option>
+            <option value="OLDER_14">Più vecchie di 14 giorni</option>
+            <option value="OLDER_30">Più vecchie di 30 giorni</option>
+          </select>
 
-          {filteredEmails.length > 0 && (
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              style={{
-                padding: '0.44rem 0.8rem',
-                borderRadius: '7px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-primary)',
-                color: 'var(--text-primary)',
-                fontWeight: 600,
-                fontSize: '0.8rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px'
-              }}
-            >
-              <Download size={13} /> Excel
-            </button>
-          )}
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                disabled={archiving}
+                onClick={() => handleArchiveAction({ ids: selectedIds, archived: !isArchivedTab })}
+                style={{
+                  padding: '0.38rem 0.78rem',
+                  borderRadius: '6px',
+                  border: `1px solid ${isArchivedTab ? '#10b981' : '#f59e0b'}`,
+                  background: isArchivedTab ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.14)',
+                  color: isArchivedTab ? '#34d399' : '#fbbf24',
+                  fontWeight: 700,
+                  fontSize: '0.77rem',
+                  cursor: archiving ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                {isArchivedTab ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                {isArchivedTab ? `Ripristina (${selectedIds.length})` : `Nascondi / Archivia (${selectedIds.length})`}
+              </button>
+            )}
+
+            {!isArchivedTab && counts.olderThan14Active > 0 && (
+              <button
+                type="button"
+                disabled={archiving}
+                onClick={() =>
+                  handleArchiveAction({
+                    olderThanDays: 14,
+                    statusTarget: 'SENT',
+                    archived: true,
+                    confirmMsg: `Archiviare e nascondere le mail "In attesa" più vecchie di 14 giorni? Potrai sempre rivederle nella scheda Archiviate.`
+                  })
+                }
+                style={{
+                  padding: '0.38rem 0.75rem',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 600,
+                  fontSize: '0.76rem',
+                  cursor: archiving ? 'wait' : 'pointer'
+                }}
+              >
+                🧹 Nascondi vecchie (&gt;14gg)
+              </button>
+            )}
+
+            {activeTab === 'DECLINED' && counts.declined > 0 && (
+              <button
+                type="button"
+                disabled={archiving}
+                onClick={() =>
+                  handleArchiveAction({
+                    statusTarget: 'DECLINED',
+                    archived: true,
+                    confirmMsg: `Archiviare tutti i "Click NO"? Potrai sempre consultarli nella scheda Archiviate.`
+                  })
+                }
+                style={{
+                  padding: '0.38rem 0.75rem',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 600,
+                  fontSize: '0.76rem',
+                  cursor: archiving ? 'wait' : 'pointer'
+                }}
+              >
+                📦 Archivia tutti i NO
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {checkFeedback && (
-        <div style={{ padding: '0.55rem 1.8rem', background: 'rgba(99,102,241,0.12)', borderBottom: '1px solid rgba(99,102,241,0.35)', fontSize: '0.82rem', color: 'var(--text-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{checkFeedback}</span>
-          <button type="button" onClick={() => setCheckFeedback('')} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+      {feedback && (
+        <div style={{ padding: '0.5rem 1.8rem', background: 'rgba(59,130,246,0.1)', borderBottom: '1px solid rgba(59,130,246,0.28)', fontSize: '0.8rem', color: 'var(--text-primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>{feedback}</span>
+          <button type="button" onClick={() => setFeedback('')} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
             <X size={14} />
           </button>
         </div>
@@ -358,44 +463,57 @@ export default function OutreachListView({
       {/* Full Table */}
       <div style={{ flex: 1, overflow: 'auto', padding: '1rem 1.8rem 1.8rem' }}>
         {filteredEmails.length === 0 ? (
-          <div style={{ padding: '3rem 1.5rem', textAlign: 'center', border: '1px dashed var(--border-color)', borderRadius: '12px', background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
-            <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>📬</div>
-            <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.4rem' }}>
-              {emails.length === 0
-                ? `Nessuna email inviata ancora nello spazio "${activeWorkspace}"`
-                : 'Nessuna email corrisponde ai filtri selezionati'}
+          <div style={{ padding: '3rem 1.5rem', textAlign: 'center', border: '1px dashed var(--border-color)', borderRadius: '10px', background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}>
+            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>{isArchivedTab ? '📦' : '📬'}</div>
+            <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.35rem' }}>
+              {isArchivedTab
+                ? 'Nessuna email archiviata'
+                : emails.length === 0
+                  ? `Nessuna email inviata ancora in "${activeWorkspace}"`
+                  : 'Nessuna email in questa scheda'}
             </strong>
-            <span style={{ fontSize: '0.84rem', display: 'block', marginBottom: '1rem' }}>
-              {emails.length === 0
-                ? 'Seleziona le attività in Analisi Web (LWA) e invia una mail di presentazione Sitoh!: compariranno qui e automaticamente nella Pipeline.'
-                : 'Prova a rimuovere i filtri di stato o la ricerca testuale.'}
+            <span style={{ fontSize: '0.82rem', display: 'block', marginBottom: '0.9rem' }}>
+              {isArchivedTab
+                ? 'Le email nascoste o archiviate dalle altre schede compariranno qui.'
+                : emails.length === 0
+                  ? 'Seleziona le attività in Ricerca & Analisi (LWA) e invia una mail di presentazione Sitoh!.'
+                  : 'Prova a cambiare tab o filtro data.'}
             </span>
             {emails.length === 0 && onGoToAnalyzer && (
               <button
                 type="button"
                 onClick={onGoToAnalyzer}
-                style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: 'none', background: '#3b82f6', color: '#fff', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
+                style={{ padding: '0.48rem 1rem', borderRadius: '7px', border: 'none', background: workspaceColor, color: '#fff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
               >
-                🔬 Vai ad Analisi Web (LWA)
+                🔬 Vai a Ricerca &amp; Analisi (LWA)
               </button>
             )}
           </div>
         ) : (
           <div style={{ border: '1px solid var(--border-color)', borderRadius: '10px', overflow: 'hidden', background: 'var(--bg-elevated)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.81rem' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
               <thead>
-                <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.7rem', textTransform: 'uppercase' }}>
-                  <th style={{ padding: '0.7rem 0.8rem', width: 130 }}>Data Invio</th>
-                  <th style={{ padding: '0.7rem 0.8rem' }}>Attività &amp; Sito</th>
-                  <th style={{ padding: '0.7rem 0.8rem' }}>Email Contattata</th>
-                  <th style={{ padding: '0.7rem 0.8rem' }}>Oggetto &amp; Risposta</th>
-                  <th style={{ padding: '0.7rem 0.8rem', width: 155 }}>Stato Mail</th>
-                  <th style={{ padding: '0.7rem 0.8rem', width: 165 }}>Colonna Pipeline</th>
-                  <th style={{ padding: '0.7rem 0.8rem', width: 135, textAlign: 'right' }}>Azioni</th>
+                <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-secondary)', fontSize: '0.69rem', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '0.65rem 0.6rem', width: 32, textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={filteredEmails.length > 0 && filteredEmails.every(e => selectedIds.includes(e.id))}
+                      onChange={toggleSelectAll}
+                      title="Seleziona tutte"
+                    />
+                  </th>
+                  <th style={{ padding: '0.65rem 0.7rem', width: 128 }}>Data Invio</th>
+                  <th style={{ padding: '0.65rem 0.7rem' }}>Attività &amp; Sito</th>
+                  <th style={{ padding: '0.65rem 0.7rem' }}>Email</th>
+                  <th style={{ padding: '0.65rem 0.7rem' }}>Oggetto &amp; Risposta</th>
+                  <th style={{ padding: '0.65rem 0.7rem', width: 130 }}>Stato</th>
+                  <th style={{ padding: '0.65rem 0.7rem', width: 155 }}>Pipeline</th>
+                  <th style={{ padding: '0.65rem 0.7rem', width: 165, textAlign: 'right' }}>Azioni</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredEmails.map((item) => {
+                  const isSelected = selectedIds.includes(item.id);
                   const fullLead =
                     (item.pipelineLeadId && leadsById.get(item.pipelineLeadId)) ||
                     (item.pipelineLead?.id && leadsById.get(item.pipelineLead.id)) ||
@@ -403,52 +521,65 @@ export default function OutreachListView({
                     null;
                   const stageSlug = fullLead?.status || item.pipelineLead?.status || null;
                   const stageObj = stageSlug ? stageBySlug[stageSlug] : null;
+                  const ageDays = getAgeDays(item.sentAt);
 
                   return (
-                    <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                      <td style={{ padding: '0.7rem 0.8rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontSize: '0.75rem' }}>
-                        <div>{formatItDateTime(item.sentAt)}</div>
-                        {item.repliedAt && (
-                          <div style={{ color: '#34d399', fontSize: '0.68rem', marginTop: '2px', fontWeight: 700 }}>
-                            ↳ Risp. {formatItDateTime(item.repliedAt)}
-                          </div>
-                        )}
+                    <tr
+                      key={item.id}
+                      style={{
+                        borderBottom: '1px solid var(--border-color)',
+                        background: isSelected ? 'rgba(56,189,248,0.06)' : 'transparent'
+                      }}
+                    >
+                      <td style={{ padding: '0.65rem 0.6rem', textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(item.id)}
+                        />
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem' }}>
+                      <td style={{ padding: '0.65rem 0.7rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap', fontSize: '0.74rem' }}>
+                        <div>{formatItDateTime(item.sentAt)}</div>
+                        <div style={{ fontSize: '0.67rem', opacity: 0.75, marginTop: '2px' }}>
+                          {ageDays === 0 ? 'Oggi' : `${ageDays}g fa`}
+                        </div>
+                      </td>
+
+                      <td style={{ padding: '0.65rem 0.7rem' }}>
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{item.businessName}</div>
                         {item.website && (
                           <a
                             href={item.website.startsWith('http') ? item.website : `https://${item.website}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}
+                            style={{ fontSize: '0.71rem', color: 'var(--accent-primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}
                           >
-                            🌐 {item.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '').slice(0, 40)} <ExternalLink size={10} />
+                            {item.website.replace(/^https?:\/\//i, '').replace(/\/+$/, '').slice(0, 38)} <ExternalLink size={10} />
                           </a>
                         )}
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem', color: '#7dd3fc', fontWeight: 600, fontSize: '0.78rem' }}>
+                      <td style={{ padding: '0.65rem 0.7rem', color: '#7dd3fc', fontWeight: 600, fontSize: '0.76rem' }}>
                         {item.toEmail}
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem', maxWidth: '320px' }}>
-                        <div style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.77rem' }}>
+                      <td style={{ padding: '0.65rem 0.7rem', maxWidth: '300px' }}>
+                        <div style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.76rem' }}>
                           {item.subject}
                         </div>
                         {item.replySnippet && (
                           <div
                             style={{
                               marginTop: '4px',
-                              padding: '4px 8px',
+                              padding: '4px 7px',
                               borderRadius: '6px',
                               background: 'rgba(16,185,129,0.12)',
-                              border: '1px solid rgba(16,185,129,0.32)',
+                              border: '1px solid rgba(16,185,129,0.3)',
                               color: '#a7f3d0',
-                              fontSize: '0.72rem',
+                              fontSize: '0.71rem',
                               lineHeight: 1.35,
-                              maxHeight: '54px',
+                              maxHeight: '48px',
                               overflow: 'hidden'
                             }}
                           >
@@ -456,33 +587,33 @@ export default function OutreachListView({
                           </div>
                         )}
                         {item.status === 'ERROR' && item.errorMessage && (
-                          <div style={{ marginTop: '4px', fontSize: '0.71rem', color: '#fbbf24' }}>
+                          <div style={{ marginTop: '4px', fontSize: '0.7rem', color: '#fbbf24' }}>
                             ⚠️ {item.errorMessage}
                           </div>
                         )}
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem' }}>
+                      <td style={{ padding: '0.65rem 0.7rem' }}>
                         <StatusBadge status={item.status} />
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem' }}>
+                      <td style={{ padding: '0.65rem 0.7rem' }}>
                         {stageSlug ? (
                           <button
                             type="button"
                             onClick={() => fullLead && onOpenLeadModal?.(fullLead)}
                             disabled={!fullLead}
-                            title={fullLead ? 'Clicca per aprire la scheda in Pipeline' : ''}
+                            title={fullLead ? 'Apri scheda nella Pipeline' : ''}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '5px',
                               padding: '3px 9px',
                               borderRadius: '999px',
-                              border: `1px solid ${(stageObj?.color || '#3b82f6')}66`,
-                              background: `${stageObj?.color || '#3b82f6'}22`,
+                              border: `1px solid ${(stageObj?.color || '#3b82f6')}55`,
+                              background: `${stageObj?.color || '#3b82f6'}1c`,
                               color: 'var(--text-primary)',
-                              fontSize: '0.73rem',
+                              fontSize: '0.72rem',
                               fontWeight: 700,
                               cursor: fullLead ? 'pointer' : 'default',
                               whiteSpace: 'nowrap'
@@ -496,19 +627,19 @@ export default function OutreachListView({
                         )}
                       </td>
 
-                      <td style={{ padding: '0.7rem 0.8rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'inline-flex', gap: '5px' }}>
+                      <td style={{ padding: '0.65rem 0.7rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '4px' }}>
                           <button
                             type="button"
                             onClick={() => setPreviewEmail(item)}
-                            title="Visualizza il testo HTML inviato e l'eventuale risposta"
+                            title="Anteprima email inviata e risposta"
                             style={{
                               padding: '4px 8px',
                               borderRadius: '6px',
                               border: '1px solid var(--border-color)',
                               background: 'var(--bg-primary)',
                               color: 'var(--text-primary)',
-                              fontSize: '0.72rem',
+                              fontSize: '0.71rem',
                               fontWeight: 600,
                               cursor: 'pointer',
                               display: 'inline-flex',
@@ -522,21 +653,40 @@ export default function OutreachListView({
                             <button
                               type="button"
                               onClick={() => onOpenLeadModal?.(fullLead)}
-                              title="Apri scheda Lead nella Pipeline"
+                              title="Apri scheda Lead in Pipeline"
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '6px',
-                                border: '1px solid rgba(16,185,129,0.45)',
-                                background: 'rgba(16,185,129,0.14)',
+                                border: '1px solid rgba(16,185,129,0.4)',
+                                background: 'rgba(16,185,129,0.12)',
                                 color: '#34d399',
-                                fontSize: '0.72rem',
+                                fontSize: '0.71rem',
                                 fontWeight: 700,
                                 cursor: 'pointer'
                               }}
                             >
-                              🤝 Scheda
+                              Scheda
                             </button>
                           )}
+                          <button
+                            type="button"
+                            disabled={archiving}
+                            onClick={() => handleArchiveAction({ ids: [item.id], archived: !isArchivedTab })}
+                            title={isArchivedTab ? 'Ripristina tra le mail attive' : 'Nascondi / archivia questa email'}
+                            style={{
+                              padding: '4px 7px',
+                              borderRadius: '6px',
+                              border: '1px solid var(--border-color)',
+                              background: 'var(--bg-primary)',
+                              color: isArchivedTab ? '#34d399' : 'var(--text-secondary)',
+                              fontSize: '0.71rem',
+                              cursor: archiving ? 'wait' : 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center'
+                            }}
+                          >
+                            {isArchivedTab ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -572,7 +722,7 @@ export default function OutreachListView({
             <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <Mail size={16} color="#38bdf8" />
+                  <Mail size={16} color={workspaceColor} />
                   <strong style={{ fontSize: '0.98rem', color: 'var(--text-primary)' }}>{previewEmail.businessName}</strong>
                   <StatusBadge status={previewEmail.status} />
                 </div>

@@ -564,6 +564,7 @@ model LwaOutreachEmail {
   sentAt         DateTime  @default(now())
   repliedAt      DateTime?
   declinedAt     DateTime?
+  archivedAt     DateTime?
   pipelineLeadId String?
   replyFrom      String?
   replySubject   String?

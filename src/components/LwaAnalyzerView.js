@@ -135,10 +135,18 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [savingManualEmail, setSavingManualEmail] = useState(false);
   const [toast, setToast] = useState('');
 
-  // Sitoh! Outreach Email & IMAP Monitor
+  // Sitoh! Outreach Email & IMAP Monitor (attivo SOLO sullo spazio Sitoh!)
+  const isSitohWorkspace = String(activeWorkspace || '').toLowerCase().includes('sitoh');
   const [outreachModal, setOutreachModal] = useState({ open: false, tab: 'compose', leads: [] });
   const [outreachEmails, setOutreachEmails] = useState([]);
   const [mailCfgStatus, setMailCfgStatus] = useState({ smtpConfigured: false, imapConfigured: false });
+
+  useEffect(() => {
+    if (!isSitohWorkspace) {
+      setOutreachModal({ open: false, tab: 'compose', leads: [] });
+      setOutreachEmails([]);
+    }
+  }, [isSitohWorkspace]);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -151,14 +159,16 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       const [resSet, resCamp, resMailCfg, resOutreach] = await Promise.all([
         fetch('/api/lwa/settings', { cache: 'no-store' }),
         fetch(`/api/lwa/campaigns?workspace=${wsParam}`, { cache: 'no-store' }),
-        fetch(`/api/lwa/mail-config?workspace=${wsParam}`, { cache: 'no-store' }),
-        fetch(`/api/lwa/outreach?workspace=${wsParam}`, { cache: 'no-store' })
+        isSitohWorkspace ? fetch(`/api/lwa/mail-config?workspace=${wsParam}`, { cache: 'no-store' }) : Promise.resolve(null),
+        isSitohWorkspace ? fetch(`/api/lwa/outreach?workspace=${wsParam}`, { cache: 'no-store' }) : Promise.resolve(null)
       ]);
       if (resSet.ok) setApiStatus(await resSet.json());
-      if (resMailCfg.ok) setMailCfgStatus(await resMailCfg.json());
-      if (resOutreach.ok) {
+      if (isSitohWorkspace && resMailCfg?.ok) setMailCfgStatus(await resMailCfg.json());
+      if (isSitohWorkspace && resOutreach?.ok) {
         const od = await resOutreach.json();
         setOutreachEmails(od.emails || []);
+      } else if (!isSitohWorkspace) {
+        setOutreachEmails([]);
       }
       if (resCamp.ok) {
         const data = await resCamp.json();
@@ -174,7 +184,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     } catch (e) {
       console.error(e);
     }
-  }, [activeWorkspace]);
+  }, [activeWorkspace, isSitohWorkspace]);
 
   useEffect(() => {
     loadHistory();
@@ -760,98 +770,119 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-      {/* TOP BAR: Single Website Instant Analyzer (Autonomo per i Commerciali!) */}
-      <div style={{ padding: '1rem 2rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <strong style={{ fontSize: '0.95rem', color: 'var(--text-primary)' }}>⚡ Analisi Rapida Singolo Sito Web</strong>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-              — Testa subito un sito su Normativa GDPR, CMS, Mobile, Aggiornamento e WHOIS/Hosting per avere leve commerciali pronte
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+      {/* TOP BAR: Unified 2-Mode Search Switcher + Clean Contextual Settings */}
+      <div style={{ padding: '0.75rem 1.8rem', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.6rem' }}>
+          {/* Clean 2-Mode Segmented Toggle */}
+          <div style={{ display: 'inline-flex', background: 'var(--bg-primary)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-color)', gap: '3px' }}>
             <button
               type="button"
-              onClick={() => setShowDiscoveryPanel(v => !v)}
+              onClick={() => setShowDiscoveryPanel(false)}
               style={{
-                padding: '0.42rem 0.9rem',
-                borderRadius: '7px',
-                border: '1px solid var(--accent-primary)',
-                background: showDiscoveryPanel ? 'var(--accent-primary)' : 'rgba(161,189,207,0.12)',
-                color: showDiscoveryPanel ? '#0f172a' : 'var(--accent-primary)',
+                padding: '0.36rem 0.78rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: !showDiscoveryPanel ? 'var(--accent-primary)' : 'transparent',
+                color: !showDiscoveryPanel ? '#0f172a' : 'var(--text-secondary)',
                 fontWeight: 700,
-                fontSize: '0.8rem',
+                fontSize: '0.79rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
               }}
             >
-              <MapPin size={14} /> {showDiscoveryPanel ? 'Chiudi Ricerca Massiva' : '🗺️ Ricerca Massiva Google Places'}
+              ⚡ Analisi Singolo Sito
             </button>
             <button
               type="button"
-              onClick={() =>
-                setOutreachModal({
-                  open: true,
-                  tab: outreachEmails.length > 0 && selectedIds.length === 0 ? 'history' : 'compose',
-                  leads: selectedIds.length > 0 ? leads.filter(l => selectedIds.includes(l.id)) : sitohReadyLeads.slice(0, 15)
-                })
-              }
+              onClick={() => setShowDiscoveryPanel(true)}
               style={{
-                padding: '0.4rem 0.85rem',
-                borderRadius: '999px',
-                border: '1.5px solid #111',
-                background: '#faf8f4',
-                color: '#111111',
-                boxShadow: '3px 3px 0 #b9d9ea',
-                fontWeight: 800,
-                fontSize: '0.78rem',
+                padding: '0.36rem 0.78rem',
+                borderRadius: '6px',
+                border: 'none',
+                background: showDiscoveryPanel ? 'var(--accent-primary)' : 'transparent',
+                color: showDiscoveryPanel ? '#0f172a' : 'var(--text-secondary)',
+                fontWeight: 700,
+                fontSize: '0.79rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px'
               }}
-              title="Invia mail HTML di presentazione Sitoh! e monitora le risposte dei potenziali clienti"
             >
-              <Mail size={13} /> Email Sitoh!
-              {repliedOutreachCount > 0 && (
-                <span style={{ background: '#10b981', color: '#fff', borderRadius: '999px', padding: '0 6px', fontSize: '0.68rem', fontWeight: 800 }}>
-                  {repliedOutreachCount} risp.
-                </span>
-              )}
+              <MapPin size={13} /> Ricerca Massiva Places
             </button>
-            <button
-              type="button"
-              onClick={() => setOutreachModal({ open: true, tab: 'settings', leads: [] })}
-              style={{
-                padding: '0.42rem 0.78rem',
-                borderRadius: '7px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-primary)',
-                color: 'var(--text-primary)',
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-              title="Configura Server Email in uscita (SMTP) e in entrata (IMAP) per monitorare risposte"
-            >
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: mailCfgStatus.smtpConfigured ? '#10b981' : '#f59e0b' }} />
-              <Mail size={13} /> Server Mail
-            </button>
+          </div>
+
+          {/* Right Action / Config Group */}
+          <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {isSitohWorkspace && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOutreachModal({
+                      open: true,
+                      tab: outreachEmails.length > 0 && selectedIds.length === 0 ? 'history' : 'compose',
+                      leads: selectedIds.length > 0 ? leads.filter(l => selectedIds.includes(l.id)) : sitohReadyLeads.slice(0, 15)
+                    })
+                  }
+                  style={{
+                    padding: '0.38rem 0.82rem',
+                    borderRadius: '7px',
+                    border: 'none',
+                    background: '#f97316',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                  title="Invia mail HTML di presentazione Sitoh! e monitora le risposte"
+                >
+                  <Mail size={13} /> Mail Sitoh!
+                  {repliedOutreachCount > 0 && (
+                    <span style={{ background: 'rgba(0,0,0,0.24)', color: '#fff', borderRadius: '999px', padding: '0 6px', fontSize: '0.68rem', fontWeight: 800 }}>
+                      {repliedOutreachCount} risp.
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOutreachModal({ open: true, tab: 'settings', leads: [] })}
+                  style={{
+                    padding: '0.38rem 0.75rem',
+                    borderRadius: '7px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-primary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.77rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                  title="Configura Server Email SMTP/IMAP per Sitoh!"
+                >
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: mailCfgStatus.smtpConfigured ? '#10b981' : '#f59e0b' }} />
+                  Server Mail
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setShowApiModal(true)}
               style={{
-                padding: '0.42rem 0.8rem',
+                padding: '0.38rem 0.75rem',
                 borderRadius: '7px',
                 border: '1px solid var(--border-color)',
                 background: 'var(--bg-primary)',
                 color: 'var(--text-primary)',
-                fontSize: '0.78rem',
+                fontSize: '0.77rem',
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'inline-flex',
@@ -860,12 +891,13 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               }}
               title="Configura Google Places API Key per le ricerche massive"
             >
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: apiStatus.configured ? '#10b981' : '#ef4444' }} />
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: apiStatus.configured ? '#10b981' : '#ef4444' }} />
               <Settings size={13} /> API Places
             </button>
           </div>
         </div>
 
+        {!showDiscoveryPanel && (
         <form onSubmit={handleQuickAudit} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <input
             type="text"
@@ -951,13 +983,13 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             type="submit"
             disabled={quickRunning}
             style={{
-              padding: '0.55rem 1.2rem',
-              borderRadius: '8px',
+              padding: '0.52rem 1.1rem',
+              borderRadius: '7px',
               border: 'none',
-              background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+              background: '#3b82f6',
               color: '#fff',
               fontWeight: 700,
-              fontSize: '0.86rem',
+              fontSize: '0.83rem',
               cursor: quickRunning ? 'wait' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
@@ -965,10 +997,11 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               whiteSpace: 'nowrap'
             }}
           >
-            <Search size={15} /> {quickRunning ? 'Analisi in corso…' : 'Analizza Sito'}
+            <Search size={14} /> {quickRunning ? 'Analisi…' : 'Analizza Sito'}
           </button>
         </form>
-        {quickError && <div style={{ color: '#ef4444', fontSize: '0.8rem', marginTop: '0.4rem' }}>⚠️ {quickError}</div>}
+        )}
+        {!showDiscoveryPanel && quickError && <div style={{ color: '#ef4444', fontSize: '0.8rem', marginTop: '0.4rem' }}>⚠️ {quickError}</div>}
       </div>
 
       {/* Expandable Google Places Batch Discovery Panel */}
@@ -1299,128 +1332,132 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
         {/* Right Main Area */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-          {/* KPIs + Filters + Export */}
-          <div style={{ padding: '0.8rem 1.4rem', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '0.7rem', flexWrap: 'wrap', alignItems: 'center', background: 'var(--bg-primary)' }}>
-            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-                Totale: <strong>{kpis.total}</strong>
+          {/* KPIs + Filters + Export (2 tidy rows) */}
+          <div style={{ padding: '0.68rem 1.4rem', borderBottom: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.55rem', background: 'var(--bg-primary)' }}>
+            {/* Row 1: Compact Stats + Primary Utility Actions */}
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                Totale: <strong style={{ color: 'var(--text-primary)' }}>{kpis.total}</strong>
               </span>
-              <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', color: '#ef4444' }}>
+              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
                 🔥 Alta Opp.: <strong>{kpis.high}</strong>
               </span>
-              <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', color: '#f59e0b' }}>
+              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', color: '#fbbf24' }}>
                 🚫 Senza sito / KO: <strong>{kpis.noSite}</strong>
-              </span>
-              <span style={{ fontSize: '0.78rem', padding: '4px 10px', borderRadius: '6px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', color: '#10b981' }}>
-                🎯 In Opportunità: <strong>{kpis.promoted}</strong>
               </span>
               <span
                 onClick={() => setFilterEmail(prev => (prev === 'WITH_EMAIL' ? 'ALL' : 'WITH_EMAIL'))}
                 title="Clicca per filtrare solo le attività con email trovata"
                 style={{
-                  fontSize: '0.78rem',
-                  padding: '4px 10px',
+                  fontSize: '0.77rem',
+                  padding: '4px 9px',
                   borderRadius: '6px',
-                  background: filterEmail === 'WITH_EMAIL' ? 'rgba(56,189,248,0.28)' : 'rgba(56,189,248,0.12)',
-                  border: '1px solid rgba(56,189,248,0.4)',
-                  color: '#38bdf8',
+                  background: filterEmail === 'WITH_EMAIL' ? 'rgba(56,189,248,0.25)' : 'rgba(56,189,248,0.1)',
+                  border: '1px solid rgba(56,189,248,0.38)',
+                  color: '#7dd3fc',
                   cursor: 'pointer'
                 }}
               >
                 ✉️ Con Email: <strong>{kpis.withEmail}/{kpis.total}</strong>
               </span>
-              {(() => {
-                const missingEmailWebsiteIds = leads
-                  .filter(l => {
-                    if (getPrimaryEmailFromLead(l)) return false;
-                    if (!l.website) return false;
-                    return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
-                  })
-                  .map(l => l.id);
-                if (missingEmailWebsiteIds.length === 0) return null;
-                return (
+              <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399' }}>
+                🎯 In Opportunità: <strong>{kpis.promoted}</strong>
+              </span>
+
+              <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                {(() => {
+                  const missingEmailWebsiteIds = leads
+                    .filter(l => {
+                      if (getPrimaryEmailFromLead(l)) return false;
+                      if (!l.website) return false;
+                      return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
+                    })
+                    .map(l => l.id);
+                  if (missingEmailWebsiteIds.length === 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={findingEmails}
+                      onClick={() => handleFindEmails(missingEmailWebsiteIds)}
+                      title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti senza email"
+                      style={{
+                        fontSize: '0.75rem',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        background: 'rgba(16,185,129,0.16)',
+                        border: '1px solid rgba(16,185,129,0.45)',
+                        color: '#34d399',
+                        fontWeight: 700,
+                        cursor: findingEmails ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px'
+                      }}
+                    >
+                      <Mail size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})…` : `🔍 Recupera Email (${missingEmailWebsiteIds.length})`}
+                    </button>
+                  );
+                })()}
+                {isSitohWorkspace && sitohReadyLeads.length > 0 && (
                   <button
                     type="button"
-                    disabled={findingEmails}
-                    onClick={() => handleFindEmails(missingEmailWebsiteIds)}
-                    title="Scansiona Contatti, Privacy Policy, Iubenda, Cloudflare e Sitemap sui siti senza email per recuperare gli indirizzi aziendali"
-                    style={{
-                      fontSize: '0.76rem',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      background: 'rgba(16,185,129,0.18)',
-                      border: '1px solid rgba(16,185,129,0.5)',
-                      color: '#34d399',
-                      fontWeight: 800,
-                      cursor: findingEmails ? 'wait' : 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px'
+                    onClick={() => {
+                      const ids = sitohReadyLeads.map(l => l.id);
+                      setSelectedIds(ids);
+                      setOutreachModal({ open: true, tab: 'compose', leads: sitohReadyLeads });
                     }}
-                  >
-                    <Mail size={12} /> {findingEmails ? `Ricerca email (${findEmailsProgress || '…'})…` : `🔍 Recupera Email (${missingEmailWebsiteIds.length})`}
-                  </button>
-                );
-              })()}
-              {sitohReadyLeads.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ids = sitohReadyLeads.map(l => l.id);
-                    setSelectedIds(ids);
-                    setOutreachModal({ open: true, tab: 'compose', leads: sitohReadyLeads });
-                  }}
-                  title="Seleziona automaticamente i siti non buoni con email trovata e apri il compositore Sitoh!"
-                  style={{
-                    fontSize: '0.75rem',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: '#faf8f4',
-                    border: '1.5px solid #111',
-                    boxShadow: '2px 2px 0 #b9d9ea',
-                    color: '#111111',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px'
-                  }}
-                >
-                  ✉️ Pronti Mail Sitoh! ({sitohReadyLeads.length})
-                </button>
-              )}
-              {(() => {
-                const retryableIds = leads
-                  .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
-                  .map(l => l.id);
-                if (retryableIds.length === 0) return null;
-                return (
-                  <button
-                    type="button"
-                    disabled={reauditing}
-                    onClick={() => handleReauditLeads(retryableIds)}
-                    title="Ri-analizza i siti marcati come non raggiungibili con il nuovo motore anti-blocco"
+                    title="Seleziona automaticamente i siti non buoni con email trovata e apri il compositore Sitoh!"
                     style={{
-                      fontSize: '0.76rem',
+                      fontSize: '0.75rem',
                       padding: '4px 10px',
                       borderRadius: '6px',
-                      background: 'rgba(59,130,246,0.16)',
-                      border: '1px solid rgba(59,130,246,0.45)',
-                      color: '#60a5fa',
+                      background: '#f97316',
+                      border: 'none',
+                      color: '#ffffff',
                       fontWeight: 700,
-                      cursor: reauditing ? 'wait' : 'pointer',
+                      cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px'
                     }}
                   >
-                    <RefreshCw size={12} /> {reauditing ? 'Ri-analisi…' : `Ri-analizza KO (${retryableIds.length})`}
+                    ✉️ Pronti Mail Sitoh! ({sitohReadyLeads.length})
                   </button>
-                );
-              })()}
+                )}
+                {(() => {
+                  const retryableIds = leads
+                    .filter(l => l.website && !l.reachable && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com/i.test(l.website))
+                    .map(l => l.id);
+                  if (retryableIds.length === 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={reauditing}
+                      onClick={() => handleReauditLeads(retryableIds)}
+                      title="Ri-analizza i siti marcati come non raggiungibili"
+                      style={{
+                        fontSize: '0.75rem',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        background: 'rgba(59,130,246,0.14)',
+                        border: '1px solid rgba(59,130,246,0.4)',
+                        color: '#60a5fa',
+                        fontWeight: 700,
+                        cursor: reauditing ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px'
+                      }}
+                    >
+                      <RefreshCw size={12} /> {reauditing ? 'Ri-analisi…' : `Ri-analizza KO (${retryableIds.length})`}
+                    </button>
+                  );
+                })()}
+              </div>
             </div>
 
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {/* Row 2: Tidy Filters & Export */}
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <input
                 type="text"
                 value={filterSearch}
@@ -1502,32 +1539,33 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 🏢 Spazio: {activeWorkspace}
               </span>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setOutreachModal({
-                    open: true,
-                    tab: 'compose',
-                    leads: leads.filter(l => selectedIds.includes(l.id))
-                  })
-                }
-                style={{
-                  padding: '0.42rem 0.95rem',
-                  borderRadius: '999px',
-                  border: '1.5px solid #111',
-                  background: '#faf8f4',
-                  color: '#111111',
-                  boxShadow: '3px 3px 0 #b9d9ea',
-                  fontWeight: 800,
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}
-              >
-                <Mail size={14} /> Invia Mail Sitoh! ({selectedIds.length})
-              </button>
+              {isSitohWorkspace && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOutreachModal({
+                      open: true,
+                      tab: 'compose',
+                      leads: leads.filter(l => selectedIds.includes(l.id))
+                    })
+                  }
+                  style={{
+                    padding: '0.42rem 0.95rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: '#f97316',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <Mail size={14} /> Invia Mail Sitoh! ({selectedIds.length})
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1740,7 +1778,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                         💡 MX: {suggestedEm}
                                       </span>
                                     ) : null}
-                                    {sentInfo && (
+                                    {isSitohWorkspace && sentInfo && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -2102,7 +2140,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             {/* Contacts & Socials Extracted + Deep Email Finder & Manual Edit */}
             <div style={{ padding: '0.85rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
-                <strong style={{ fontSize: '0.82rem' }}>📇 Contatti &amp; Email (pronti per Pipeline &amp; Mail Sitoh!)</strong>
+                <strong style={{ fontSize: '0.82rem' }}>📇 Contatti &amp; Email ({isSitohWorkspace ? 'pronti per Pipeline & Mail Sitoh!' : 'pronti per Pipeline'})</strong>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                   {detailLead.website && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(detailLead.website) && (
                     <button
@@ -2369,26 +2407,27 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
         </div>
       )}
 
-      {/* Sitoh! Outreach Email Composer, History & SMTP/IMAP Settings Modal */}
-      <SitohEmailModal
-        isOpen={outreachModal.open}
-        initialTab={outreachModal.tab}
-        selectedLeads={outreachModal.leads}
-        activeWorkspace={activeWorkspace}
-        currentUser={currentUser}
-        onClose={() => {
-          setOutreachModal(prev => ({ ...prev, open: false }));
-          // Ricarica stato config mail al close
-          fetch(`/api/lwa/mail-config?workspace=${encodeURIComponent(activeWorkspace || 'Sitoh!')}`, { cache: 'no-store' })
-            .then(r => (r.ok ? r.json() : null))
-            .then(d => { if (d) setMailCfgStatus(d); })
-            .catch(() => {});
-        }}
-        onOutreachUpdated={(updatedList) => {
-          setOutreachEmails(updatedList);
-          onPipelineUpdated?.();
-        }}
-      />
+      {/* Sitoh! Outreach Email Composer, History & SMTP/IMAP Settings Modal (solo spazio Sitoh!) */}
+      {isSitohWorkspace && (
+        <SitohEmailModal
+          isOpen={outreachModal.open}
+          initialTab={outreachModal.tab}
+          selectedLeads={outreachModal.leads}
+          activeWorkspace={activeWorkspace}
+          currentUser={currentUser}
+          onClose={() => {
+            setOutreachModal(prev => ({ ...prev, open: false }));
+            fetch(`/api/lwa/mail-config?workspace=${encodeURIComponent(activeWorkspace || 'Sitoh!')}`, { cache: 'no-store' })
+              .then(r => (r.ok ? r.json() : null))
+              .then(d => { if (d) setMailCfgStatus(d); })
+              .catch(() => {});
+          }}
+          onOutreachUpdated={(updatedList) => {
+            setOutreachEmails(updatedList);
+            onPipelineUpdated?.();
+          }}
+        />
+      )}
 
       {/* Toast */}
       {toast && (
