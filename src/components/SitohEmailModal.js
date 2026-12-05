@@ -306,7 +306,7 @@ export default function SitohEmailModal({
       } else {
         setSendSummary({
           ok: true,
-          message: `🚀 Invio completato: ${data.sentCount} inviate e tracciate in Pipeline (1° Contatto)${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}${data.skippedCount > 0 ? `, ${data.skippedCount} disiscritti esclusi` : ''}!`
+          message: `🚀 Invio completato: ${data.sentCount} inviate${data.savedToSentCount > 0 ? ` (salvate anche in "${data.sentMailboxPath || 'Posta Inviata'}" del tuo host ✓)` : ''} e tracciate in Pipeline (1° Contatto)${data.errorCount > 0 ? `, ${data.errorCount} errori` : ''}${data.skippedCount > 0 ? `, ${data.skippedCount} disiscritti esclusi` : ''}!`
         });
         await loadConfigAndHistory();
       }

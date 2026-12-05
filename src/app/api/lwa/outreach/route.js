@@ -1,11 +1,46 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import nodemailer from 'nodemailer';
+import MailComposer from 'nodemailer/lib/mail-composer';
+import { ImapFlow } from 'imapflow';
 import crypto from 'crypto';
 import { getWorkspaceMailConfig } from '../mail-config/route';
 import { buildSitohHtmlEmail, buildSitohPlainText } from '@/utils/sitohEmailTemplate';
 import { outreachSuppressionKey } from '@/utils/outreachSuppression';
 import { syncOutreachToPipeline, backfillWorkspaceOutreachToPipeline } from '@/utils/outreachPipelineSync';
+
+async function detectSentMailbox(imapClient) {
+  try {
+    const mailboxes = await imapClient.list();
+    const bySpecialUse = mailboxes.find(
+      (m) => m.specialUse === '\\Sent' || (m.flags && typeof m.flags.has === 'function' && m.flags.has('\\Sent'))
+    );
+    if (bySpecialUse?.path) return bySpecialUse.path;
+
+    const exact = mailboxes.find((m) =>
+      /^(?:inbox[./])?(?:sent|sent items|sent messages|posta inviata|inviata|inviati)$/i.test(String(m.path || m.name || '').trim())
+    );
+    if (exact?.path) return exact.path;
+
+    const partial = mailboxes.find((m) =>
+      /(?:^|[./ ])(?:sent|inviat)/i.test(String(m.path || m.name || ''))
+    );
+    if (partial?.path) return partial.path;
+  } catch (err) {
+    console.error('[IMAP Sent detect]', err?.message);
+  }
+  return 'Sent';
+}
+
+function buildRawMimeBuffer(mailOptions) {
+  return new Promise((resolve, reject) => {
+    const composer = new MailComposer(mailOptions);
+    composer.compile().build((err, message) => {
+      if (err) reject(err);
+      else resolve(message);
+    });
+  });
+}
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -129,131 +164,180 @@ export async function POST(request) {
     let sentCount = 0;
     let errorCount = 0;
     let skippedCount = 0;
+    let savedToSentCount = 0;
+    let sentMailboxPath = '';
 
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const toEmail = String(item.toEmail || '').trim();
-      if (!toEmail || !toEmail.includes('@')) continue;
+    // Prepara connessione IMAP opzionale per salvare copia nella cartella "Posta Inviata" dell'host (IMAP APPEND).
+    // Su Gmail SMTP la copia in Sent avviene già lato server, quindi la saltiamo per evitare duplicati.
+    const isGmailHost = /gmail\.com|googlemail\.com/i.test(`${cfg.smtpHost || ''} ${cfg.imapHost || ''}`);
+    let imapClient = null;
+    if (!isGmailHost && cfg.imapHost && cfg.imapUser && cfg.imapPass) {
+      try {
+        imapClient = new ImapFlow({
+          host: cfg.imapHost,
+          port: parseInt(cfg.imapPort, 10) || 993,
+          secure: cfg.imapSecure !== false,
+          auth: { user: cfg.imapUser, pass: cfg.imapPass },
+          logger: false,
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          tls: { rejectUnauthorized: false }
+        });
+        await imapClient.connect();
+        sentMailboxPath = await detectSentMailbox(imapClient);
+      } catch (imapInitErr) {
+        console.error('[Outreach IMAP Sent connect skipped]', imapInitErr?.message);
+        try { if (imapClient) await imapClient.logout(); } catch {}
+        imapClient = null;
+      }
+    }
 
-      const businessName = String(item.businessName || '').trim() || 'Attività';
-      const website = String(item.website || '').trim();
-      const subject = String(item.subject || `Un'idea pronta per ${businessName} — Sitoh!`).trim();
-      const issues = Array.isArray(item.issues) ? item.issues : [];
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const toEmail = String(item.toEmail || '').trim();
+        if (!toEmail || !toEmail.includes('@')) continue;
 
-      const trackingToken = crypto.randomBytes(12).toString('hex');
-      const customNoRedirect = String(item.noRedirectUrl ?? cfg.noRedirectUrl ?? 'https://sitoh.it/proposta-sitoh/').trim() || 'https://sitoh.it/proposta-sitoh/';
-      const noUrl = `${baseUrl}/api/lwa/outreach/response/${trackingToken}?action=no&redirect=${encodeURIComponent(customNoRedirect)}`;
+        const businessName = String(item.businessName || '').trim() || 'Attività';
+        const website = String(item.website || '').trim();
+        const subject = String(item.subject || `Un'idea pronta per ${businessName} — Sitoh!`).trim();
+        const issues = Array.isArray(item.issues) ? item.issues : [];
 
-      let htmlBody;
-      if (item.customHtml && String(item.customHtml).trim()) {
-        htmlBody = String(item.customHtml)
-          .replace(/\{\{NO_URL\}\}/g, noUrl)
-          .replace(/https?:\/\/[^"'\s]*\/sitoh-response\/preview\?action=no/gi, noUrl)
-          .replace(/\{\{BUSINESS_NAME\}\}/g, businessName)
-          .replace(/\{\{WEBSITE\}\}/g, website);
-      } else {
-        htmlBody = buildSitohHtmlEmail({
+        const trackingToken = crypto.randomBytes(12).toString('hex');
+        const customNoRedirect = String(item.noRedirectUrl ?? cfg.noRedirectUrl ?? 'https://sitoh.it/proposta-sitoh/').trim() || 'https://sitoh.it/proposta-sitoh/';
+        const noUrl = `${baseUrl}/api/lwa/outreach/response/${trackingToken}?action=no&redirect=${encodeURIComponent(customNoRedirect)}`;
+
+        let htmlBody;
+        if (item.customHtml && String(item.customHtml).trim()) {
+          htmlBody = String(item.customHtml)
+            .replace(/\{\{NO_URL\}\}/g, noUrl)
+            .replace(/https?:\/\/[^"'\s]*\/sitoh-response\/preview\?action=no/gi, noUrl)
+            .replace(/\{\{BUSINESS_NAME\}\}/g, businessName)
+            .replace(/\{\{WEBSITE\}\}/g, website);
+        } else {
+          htmlBody = buildSitohHtmlEmail({
+            businessName,
+            website,
+            issues,
+            customIntro: item.customIntro || '',
+            customClosing: item.customClosing || '',
+            yesCtaText: item.yesCtaText || '✅ SÌ, MI INTERESSA! Fammi vedere la demo →',
+            noCtaText: item.noCtaText || 'No, non mi interessa',
+            ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
+            replyEmail: replyToHeader,
+            noUrl,
+            senderName: cfg.fromName || 'Il team di Sitoh!',
+            senderPhone: cfg.senderPhone || '',
+            showPricing: item.showPricing !== false
+          });
+        }
+
+        const textBody = buildSitohPlainText({
           businessName,
           website,
           issues,
           customIntro: item.customIntro || '',
           customClosing: item.customClosing || '',
-          yesCtaText: item.yesCtaText || '✅ SÌ, MI INTERESSA! Fammi vedere la demo →',
-          noCtaText: item.noCtaText || 'No, non mi interessa',
           ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
-          replyEmail: replyToHeader,
           noUrl,
           senderName: cfg.fromName || 'Il team di Sitoh!',
           senderPhone: cfg.senderPhone || '',
           showPricing: item.showPricing !== false
         });
-      }
 
-      const textBody = buildSitohPlainText({
-        businessName,
-        website,
-        issues,
-        customIntro: item.customIntro || '',
-        customClosing: item.customClosing || '',
-        ctaUrl: item.ctaUrl || 'https://www.sitoh.it',
-        noUrl,
-        senderName: cfg.fromName || 'Il team di Sitoh!',
-        senderPhone: cfg.senderPhone || '',
-        showPricing: item.showPricing !== false
-      });
+        const generatedMessageId = `<sitoh-${Date.now()}-${crypto.randomBytes(5).toString('hex')}@${domainPart}>`;
 
-      const generatedMessageId = `<sitoh-${Date.now()}-${crypto.randomBytes(5).toString('hex')}@${domainPart}>`;
+        const key = outreachSuppressionKey(workspace, toEmail);
+        if (await prisma.systemSetting.findUnique({ where: { key } })) {
+          skippedCount++;
+          continue;
+        }
 
-      const key = outreachSuppressionKey(workspace, toEmail);
-      if (await prisma.systemSetting.findUnique({ where: { key } })) {
-        skippedCount++;
-        continue;
-      }
-
-      try {
-        const info = await transporter.sendMail({
-          from: fromHeader,
-          to: toEmail,
-          replyTo: replyToHeader,
-          subject,
-          text: textBody,
-          html: htmlBody,
-          messageId: generatedMessageId
-        });
-
-        const record = await prisma.lwaOutreachEmail.create({
-          data: {
-            trackingToken,
-            workspace,
-            lwaLeadId: item.lwaLeadId || null,
-            businessName,
-            website,
-            toEmail,
+        try {
+          const mailOptions = {
+            from: fromHeader,
+            to: toEmail,
+            replyTo: replyToHeader,
             subject,
-            htmlBody,
-            messageId: info.messageId || generatedMessageId,
-            status: 'SENT',
-            sentById,
-            sentAt: new Date()
-          }
-        });
-
-        // Traccia subito l'attività contattata nella Pipeline (colonna 1° Contatto)!
-        const pipelineLead = await syncOutreachToPipeline(record, {
-          eventType: 'SENT',
-          sourceLabel: `Email ${workspace} (LWA)`,
-          noteLine: `✉️ Email di presentazione inviata a ${toEmail} — Oggetto: "${subject}"`
-        }).catch((syncErr) => {
-          console.error('[Outreach->Pipeline sync error]', syncErr?.message);
-          return null;
-        });
-
-        sentCount++;
-        results.push({ ...record, pipelineLeadId: pipelineLead?.id || record.pipelineLeadId });
-      } catch (sendErr) {
-        const record = await prisma.lwaOutreachEmail.create({
-          data: {
-            trackingToken,
-            workspace,
-            lwaLeadId: item.lwaLeadId || null,
-            businessName,
-            website,
-            toEmail,
-            subject,
-            htmlBody,
+            text: textBody,
+            html: htmlBody,
             messageId: generatedMessageId,
-            status: 'ERROR',
-            errorMessage: String(sendErr?.message || 'Errore invio SMTP').slice(0, 300),
-            sentById,
-            sentAt: new Date()
-          }
-        });
-        errorCount++;
-        results.push(record);
-      }
+            date: new Date()
+          };
+          const info = await transporter.sendMail(mailOptions);
 
-      if (i < items.length - 1) {
-        await new Promise(r => setTimeout(r, 350));
+          // Salva copia nella cartella "Posta Inviata" dell'host tramite IMAP APPEND
+          if (imapClient && sentMailboxPath) {
+            try {
+              const rawMime = await buildRawMimeBuffer({
+                ...mailOptions,
+                messageId: info.messageId || generatedMessageId
+              });
+              await imapClient.append(sentMailboxPath, rawMime, ['\\Seen'], mailOptions.date);
+              savedToSentCount++;
+            } catch (appendErr) {
+              console.error('[Outreach IMAP APPEND error]', appendErr?.message);
+            }
+          }
+
+          const record = await prisma.lwaOutreachEmail.create({
+            data: {
+              trackingToken,
+              workspace,
+              lwaLeadId: item.lwaLeadId || null,
+              businessName,
+              website,
+              toEmail,
+              subject,
+              htmlBody,
+              messageId: info.messageId || generatedMessageId,
+              status: 'SENT',
+              sentById,
+              sentAt: new Date()
+            }
+          });
+
+          // Traccia subito l'attività contattata nella Pipeline (colonna 1° Contatto)!
+          const pipelineLead = await syncOutreachToPipeline(record, {
+            eventType: 'SENT',
+            sourceLabel: `Email ${workspace} (LWA)`,
+            noteLine: `✉️ Email di presentazione inviata a ${toEmail} — Oggetto: "${subject}"`
+          }).catch((syncErr) => {
+            console.error('[Outreach->Pipeline sync error]', syncErr?.message);
+            return null;
+          });
+
+          sentCount++;
+          results.push({ ...record, pipelineLeadId: pipelineLead?.id || record.pipelineLeadId });
+        } catch (sendErr) {
+          const record = await prisma.lwaOutreachEmail.create({
+            data: {
+              trackingToken,
+              workspace,
+              lwaLeadId: item.lwaLeadId || null,
+              businessName,
+              website,
+              toEmail,
+              subject,
+              htmlBody,
+              messageId: generatedMessageId,
+              status: 'ERROR',
+              errorMessage: String(sendErr?.message || 'Errore invio SMTP').slice(0, 300),
+              sentById,
+              sentAt: new Date()
+            }
+          });
+          errorCount++;
+          results.push(record);
+        }
+
+        if (i < items.length - 1) {
+          await new Promise(r => setTimeout(r, 350));
+        }
+      }
+    } finally {
+      if (imapClient) {
+        try { await imapClient.logout(); } catch {}
       }
     }
 
@@ -261,6 +345,8 @@ export async function POST(request) {
       sentCount,
       errorCount,
       skippedCount,
+      savedToSentCount,
+      sentMailboxPath: savedToSentCount > 0 ? sentMailboxPath : '',
       records: results
     });
   } catch (error) {

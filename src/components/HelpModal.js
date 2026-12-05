@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>📤 v2.70.1 — Salvataggio Automatico nella Cartella &quot;Posta Inviata&quot; del Tuo Host (IMAP APPEND)</h4>
+                <ul style={noteUlStyle}>
+                  <li>📂 <strong>Copia Automatica nella &quot;Posta Inviata&quot; del Server Mail:</strong> Dopo ogni invio SMTP di Sitoh!, GestionAle rileva automaticamente la cartella <code>Sent / INBOX.Sent / Posta Inviata</code> del tuo host tramite IMAP (escludendo Gmail che la salva già da solo) e vi copia il messaggio completo (<code>IMAP APPEND</code>), così ritrovi tutte le mail inviate anche nella tua webmail e su Apple Mail / Outlook!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>✨ v2.70.0 — Restyling UX Commerciale Unificato, Tool Mail Solo su Sitoh! &amp; Archivio Mail a Tab</h4>
                 <ul style={noteUlStyle}>
                   <li>🔒 <strong>Tool Mail Sitoh! Nascosto su Daphlab &amp; ShinyUp:</strong> Il compositore <em>Mail Sitoh!</em>, il tab <em>📬 Mail Sitoh!</em>, <em>Server Mail</em> e i filtri mail in Pipeline ora compaiono <strong>esclusivamente nello spazio Sitoh!</strong>, lasciando Daphlab e ShinyUp puliti e focalizzati.</li>
