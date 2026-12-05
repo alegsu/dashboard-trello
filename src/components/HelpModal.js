@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛡️ v2.70.3 — Evidenza Anti-Doppione &amp; Filtro &quot;Già Contattati / Non Contattati&quot; in LWA</h4>
+                <ul style={noteUlStyle}>
+                  <li>✅ <strong>Evidenza Immediata sulle Righe Già Contattate (anche tra ricerche diverse!):</strong> Ogni attività già raggiunta via mail — riconosciuta per ID, indirizzo email o nome azienda anche in ricerche Google Places precedenti — mostra ora bordo colorato, sfondo dedicato e badge ben visibile accanto al nome (<code>✅ GIÀ CONTATTATO · DD/MM</code>, <code>💬 HA RISPOSTO</code>, <code>🚫 CLICK NO</code>).</li>
+                  <li>🔍 <strong>Nuovo Filtro &quot;Escludi già contattati / Solo già contattati&quot;:</strong> Aggiunto sia come pillola rapida cliccabile nel riepilogo sia come menu a tendina nei filtri LWA, più avviso <code>⚠️ Già contattato</code> direttamente nel compositore Mail Sitoh! per azzerare il rischio di doppi invii.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🗓️ v2.70.2 — Fix Contatore Giorni (Oggi / Ieri / Xg fa) in Mail Sitoh! e Pipeline</h4>
                 <ul style={noteUlStyle}>
                   <li>⏱️ <strong>Calcolo Giorni di Calendario Reali:</strong> Corretto il contatore che mostrava &quot;Oggi&quot; anche per email/lead del giorno precedente se erano passate meno di 24 ore esatte; ora distingue correttamente <strong>Oggi</strong>, <strong>Ieri (1g fa)</strong> e <strong>Xg fa</strong> sia nel registro <em>📬 Mail Sitoh!</em> che nei timer di colonna della <em>🤝 Pipeline</em>.</li>

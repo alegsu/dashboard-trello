@@ -120,6 +120,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const [filterCategory, setFilterCategory] = useState('ALL');
   const [filterWebsite, setFilterWebsite] = useState('ALL');
   const [filterEmail, setFilterEmail] = useState('ALL'); // ALL | WITH_EMAIL | WITHOUT_EMAIL
+  const [filterContacted, setFilterContacted] = useState('ALL'); // ALL | NOT_CONTACTED | CONTACTED | REPLIED | DECLINED
   const [filterGrade, setFilterGrade] = useState('ALL');
   const [filterOppState, setFilterOppState] = useState('ALL'); // ALL | NOT_PROMOTED | PROMOTED
   const [selectedIds, setSelectedIds] = useState([]);
@@ -681,6 +682,43 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   const quickGmbSuggestions = useMemo(() => searchGmbCategories(quickSector, 30), [quickSector]);
   const matchedGmbCat = useMemo(() => findGmbCategory(discCategory), [discCategory]);
 
+  // Indice cross-campagna dei contatti già raggiunti via email (match per ID, email o nome attività!)
+  const outreachLookup = useMemo(() => {
+    const byLeadId = new Map();
+    const byEmail = new Map();
+    const byName = new Map();
+    const rank = (status) => (status === 'REPLIED' ? 3 : status === 'DECLINED' ? 2 : status === 'SENT' ? 1 : 0);
+    const putBest = (map, key, rec) => {
+      if (!key) return;
+      const existing = map.get(key);
+      if (!existing || rank(rec.status) > rank(existing.status)) {
+        map.set(key, rec);
+      }
+    };
+    for (const em of outreachEmails) {
+      if (!em || em.status === 'ERROR') continue;
+      if (em.lwaLeadId) putBest(byLeadId, em.lwaLeadId, em);
+      const normEm = String(em.toEmail || '').trim().toLowerCase();
+      if (normEm) putBest(byEmail, normEm, em);
+      const normName = String(em.businessName || '').trim().toLowerCase();
+      if (normName && normName.length >= 3) putBest(byName, normName, em);
+    }
+    return { byLeadId, byEmail, byName };
+  }, [outreachEmails]);
+
+  const getOutreachForLead = useCallback((lead) => {
+    if (!lead || !isSitohWorkspace) return null;
+    if (outreachLookup.byLeadId.has(lead.id)) return outreachLookup.byLeadId.get(lead.id);
+    const allLeadEmails = lead.audit?.contacts?.emails || [];
+    for (const em of allLeadEmails) {
+      const k = String(em || '').trim().toLowerCase();
+      if (k && outreachLookup.byEmail.has(k)) return outreachLookup.byEmail.get(k);
+    }
+    const normName = String(lead.name || '').trim().toLowerCase();
+    if (normName && outreachLookup.byName.has(normName)) return outreachLookup.byName.get(normName);
+    return null;
+  }, [outreachLookup, isSitohWorkspace]);
+
   // Filtered table rows
   const filteredLeads = useMemo(() => {
     const q = filterSearch.trim().toLowerCase();
@@ -691,6 +729,13 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       const hasEm = Boolean(getPrimaryEmailFromLead(l));
       if (filterEmail === 'WITH_EMAIL' && !hasEm) return false;
       if (filterEmail === 'WITHOUT_EMAIL' && hasEm) return false;
+      if (isSitohWorkspace && filterContacted !== 'ALL') {
+        const sent = getOutreachForLead(l);
+        if (filterContacted === 'NOT_CONTACTED' && sent) return false;
+        if (filterContacted === 'CONTACTED' && !sent) return false;
+        if (filterContacted === 'REPLIED' && sent?.status !== 'REPLIED') return false;
+        if (filterContacted === 'DECLINED' && sent?.status !== 'DECLINED') return false;
+      }
       if (filterGrade !== 'ALL') {
         const grades = [l.normativaGrade, l.responsiveGrade, l.aggiornamentoGrade, l.cmsGrade];
         if (filterGrade === 'rosso' && !grades.includes('rosso')) return false;
@@ -706,33 +751,24 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       }
       return true;
     });
-  }, [leads, filterSearch, filterCategory, filterWebsite, filterEmail, filterGrade, filterOppState]);
+  }, [leads, filterSearch, filterCategory, filterWebsite, filterEmail, filterContacted, filterGrade, filterOppState, isSitohWorkspace, getOutreachForLead]);
 
   const kpis = useMemo(() => ({
     total: leads.length,
     high: leads.filter(l => l.opportunityScore >= 55).length,
     noSite: leads.filter(l => !l.website || !l.reachable).length,
     withEmail: leads.filter(l => Boolean(getPrimaryEmailFromLead(l))).length,
+    contacted: isSitohWorkspace ? leads.filter(l => Boolean(getOutreachForLead(l))).length : 0,
     critical: leads.filter(l => l.normativaGrade === 'rosso' || l.responsiveGrade === 'rosso').length,
     promoted: leads.filter(l => Boolean(l.opportunityId)).length
-  }), [leads]);
-
-  const outreachByLeadId = useMemo(() => {
-    const map = new Map();
-    for (const em of outreachEmails) {
-      if (em.lwaLeadId && !map.has(em.lwaLeadId)) {
-        map.set(em.lwaLeadId, em);
-      }
-    }
-    return map;
-  }, [outreachEmails]);
+  }), [leads, isSitohWorkspace, getOutreachForLead]);
 
   const repliedOutreachCount = useMemo(
     () => outreachEmails.filter(e => e.status === 'REPLIED').length,
     [outreachEmails]
   );
 
-  // Siti idonei per proposta Sitoh!: hanno una email estratta E sito non buono / migliorabile / non ancora contattati
+  // Siti idonei per proposta Sitoh!: hanno una email estratta E sito non buono / migliorabile / non ancora contattati (anche cross-campagna!)
   const sitohReadyLeads = useMemo(() => {
     return filteredLeads.filter((l) => {
       const em = getPrimaryEmailFromLead(l);
@@ -744,10 +780,10 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
         l.designRating === 'DATATO' ||
         l.normativaGrade === 'rosso' ||
         l.responsiveGrade === 'rosso';
-      const alreadySent = outreachByLeadId.has(l.id);
+      const alreadySent = Boolean(getOutreachForLead(l));
       return badSite && !alreadySent;
     });
-  }, [filteredLeads, outreachByLeadId]);
+  }, [filteredLeads, getOutreachForLead]);
 
   const toggleSelect = (id) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -1363,6 +1399,37 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               <span style={{ fontSize: '0.77rem', padding: '4px 9px', borderRadius: '6px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399' }}>
                 🎯 In Opportunità: <strong>{kpis.promoted}</strong>
               </span>
+              {isSitohWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => setFilterContacted(prev => (prev === 'NOT_CONTACTED' ? 'CONTACTED' : prev === 'CONTACTED' ? 'ALL' : 'NOT_CONTACTED'))}
+                  title="Clicca per alternare: Solo NON contattati → Solo GIÀ contattati → Tutti"
+                  style={{
+                    fontSize: '0.77rem',
+                    padding: '4px 9px',
+                    borderRadius: '6px',
+                    background:
+                      filterContacted === 'NOT_CONTACTED'
+                        ? 'rgba(16,185,129,0.22)'
+                        : filterContacted === 'CONTACTED'
+                          ? 'rgba(249,115,22,0.24)'
+                          : 'rgba(249,115,22,0.1)',
+                    border:
+                      filterContacted === 'NOT_CONTACTED'
+                        ? '1px solid #10b981'
+                        : '1px solid rgba(249,115,22,0.45)',
+                    color: filterContacted === 'NOT_CONTACTED' ? '#34d399' : '#fb923c',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {filterContacted === 'NOT_CONTACTED'
+                    ? `🆕 Solo da contattare ✓ (${kpis.total - kpis.contacted})`
+                    : filterContacted === 'CONTACTED'
+                      ? `✅ Solo già contattati ✓ (${kpis.contacted})`
+                      : `✅ Già contattati: ${kpis.contacted}/${kpis.total}`}
+                </button>
+              )}
 
               <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 {(() => {
@@ -1505,6 +1572,27 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 <option value="WITH_EMAIL">✉️ Solo con Email</option>
                 <option value="WITHOUT_EMAIL">❌ Senza Email</option>
               </select>
+              {isSitohWorkspace && (
+                <select
+                  value={filterContacted}
+                  onChange={e => setFilterContacted(e.target.value)}
+                  style={{
+                    padding: '0.35rem 0.55rem',
+                    borderRadius: '6px',
+                    border: filterContacted !== 'ALL' ? '1px solid #f97316' : '1px solid var(--border-color)',
+                    background: filterContacted !== 'ALL' ? 'rgba(249,115,22,0.16)' : 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.78rem',
+                    fontWeight: filterContacted !== 'ALL' ? 700 : 400
+                  }}
+                >
+                  <option value="ALL">📬 Contatto Mail: Tutti</option>
+                  <option value="NOT_CONTACTED">🆕 Escludi già contattati ({kpis.total - kpis.contacted})</option>
+                  <option value="CONTACTED">✅ Solo già contattati ({kpis.contacted})</option>
+                  <option value="REPLIED">💬 Solo con Risposta</option>
+                  <option value="DECLINED">🚫 Solo Click NO</option>
+                </select>
+              )}
               <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)} style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>
                 <option value="ALL">Tutte le valutazioni</option>
                 <option value="rosso">🔴 Criticità gravi</option>
@@ -1659,14 +1747,35 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                       const dMeta = DESIGN_MAP[l.designRating || 'NONE'] || DESIGN_MAP.NONE;
                       const techH = getTechHealth(l);
                       const designPenalized = techH >= 65 && (l.designRating === 'BRUTTO' || l.designRating === 'DATATO');
+                      const sentInfo = isSitohWorkspace ? getOutreachForLead(l) : null;
+                      const sentDateLabel = sentInfo?.sentAt
+                        ? new Date(sentInfo.sentAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
+                        : '';
+                      const rowBg = isSelected
+                        ? 'rgba(16,185,129,0.09)'
+                        : sentInfo
+                          ? sentInfo.status === 'REPLIED'
+                            ? 'rgba(16,185,129,0.08)'
+                            : sentInfo.status === 'DECLINED'
+                              ? 'rgba(239,68,68,0.07)'
+                              : 'rgba(249,115,22,0.07)'
+                          : 'transparent';
+                      const rowBorderLeft = sentInfo
+                        ? sentInfo.status === 'REPLIED'
+                          ? '4px solid #10b981'
+                          : sentInfo.status === 'DECLINED'
+                            ? '4px solid #ef4444'
+                            : '4px solid #f97316'
+                        : '4px solid transparent';
                       return (
                         <tr
                           key={l.id}
                           onClick={() => setDetailLead(l)}
                           style={{
                             borderBottom: '1px solid var(--border-color)',
+                            borderLeft: rowBorderLeft,
                             cursor: 'pointer',
-                            background: isSelected ? 'rgba(16,185,129,0.06)' : 'transparent'
+                            background: rowBg
                           }}
                         >
                           <td style={{ padding: '0.6rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
@@ -1706,8 +1815,56 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                             </div>
                           </td>
                           <td style={{ padding: '0.6rem' }}>
-                            <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{l.name}</div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{l.name}</span>
+                              {sentInfo && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOutreachModal({ open: true, tab: 'history', leads: [] });
+                                  }}
+                                  title={`Email già inviata a ${sentInfo.toEmail} il ${sentInfo.sentAt ? new Date(sentInfo.sentAt).toLocaleString('it-IT') : ''} — clicca per vedere lo storico`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    letterSpacing: '0.2px',
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    border:
+                                      sentInfo.status === 'REPLIED'
+                                        ? '1px solid rgba(16,185,129,0.6)'
+                                        : sentInfo.status === 'DECLINED'
+                                          ? '1px solid rgba(239,68,68,0.6)'
+                                          : '1px solid rgba(249,115,22,0.65)',
+                                    cursor: 'pointer',
+                                    background:
+                                      sentInfo.status === 'REPLIED'
+                                        ? 'rgba(16,185,129,0.22)'
+                                        : sentInfo.status === 'DECLINED'
+                                          ? 'rgba(239,68,68,0.2)'
+                                          : 'rgba(249,115,22,0.22)',
+                                    color:
+                                      sentInfo.status === 'REPLIED'
+                                        ? '#34d399'
+                                        : sentInfo.status === 'DECLINED'
+                                          ? '#f87171'
+                                          : '#fb923c',
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                >
+                                  {sentInfo.status === 'REPLIED'
+                                    ? `💬 HA RISPOSTO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
+                                    : sentInfo.status === 'DECLINED'
+                                      ? `🚫 CLICK NO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`
+                                      : `✅ GIÀ CONTATTATO${sentDateLabel ? ` · ${sentDateLabel}` : ''}`}
+                                </button>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
                               {l.website ? (
                                 <a
                                   href={l.website.startsWith('http') ? l.website : `https://${l.website}`}
@@ -1753,7 +1910,6 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                 const emSource = foundEm ? l.audit?.contacts?.emailSources?.[foundEm] : '';
                                 const pecList = l.audit?.contacts?.pecEmails || [];
                                 const suggestedEm = !foundEm ? l.audit?.contacts?.suggestedEmail : '';
-                                const sentInfo = outreachByLeadId.get(l.id);
                                 return (
                                   <>
                                     {foundEm ? (
@@ -1778,27 +1934,6 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                                         💡 MX: {suggestedEm}
                                       </span>
                                     ) : null}
-                                    {isSitohWorkspace && sentInfo && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setOutreachModal({ open: true, tab: 'history', leads: [] });
-                                        }}
-                                        style={{
-                                          fontSize: '0.66rem',
-                                          fontWeight: 800,
-                                          padding: '1px 7px',
-                                          borderRadius: '999px',
-                                          border: 'none',
-                                          cursor: 'pointer',
-                                          background: sentInfo.status === 'REPLIED' ? 'rgba(16,185,129,0.22)' : sentInfo.status === 'DECLINED' ? 'rgba(239,68,68,0.2)' : 'rgba(56,189,248,0.18)',
-                                          color: sentInfo.status === 'REPLIED' ? '#34d399' : sentInfo.status === 'DECLINED' ? '#f87171' : '#7dd3fc'
-                                        }}
-                                      >
-                                        {sentInfo.status === 'REPLIED' ? '💬 Risposta!' : sentInfo.status === 'DECLINED' ? '🚫 Click NO' : '✓ Mail inviata'}
-                                      </button>
-                                    )}
                                   </>
                                 );
                               })()}

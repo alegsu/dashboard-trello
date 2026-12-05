@@ -463,6 +463,15 @@ export default function SitohEmailModal({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '215px', overflowY: 'auto' }}>
                       {recipients.map((r, idx) => {
                         const isPrev = idx === previewIdx;
+                        const normEmail = String(r.toEmail || '').trim().toLowerCase();
+                        const normName = String(r.businessName || '').trim().toLowerCase();
+                        const prevSent = history.find(
+                          (h) =>
+                            h.status !== 'ERROR' &&
+                            ((r.lwaLeadId && h.lwaLeadId === r.lwaLeadId) ||
+                              (normEmail && String(h.toEmail || '').trim().toLowerCase() === normEmail) ||
+                              (normName && normName.length >= 3 && String(h.businessName || '').trim().toLowerCase() === normName))
+                        );
                         return (
                           <div
                             key={r.lwaLeadId || idx}
@@ -470,15 +479,15 @@ export default function SitohEmailModal({
                             style={{
                               padding: '0.5rem 0.65rem',
                               borderRadius: '8px',
-                              border: isPrev ? '1.5px solid #38bdf8' : '1px solid var(--border-color)',
-                              background: isPrev ? 'rgba(56, 189, 248, 0.1)' : 'var(--bg-secondary)',
+                              border: isPrev ? '1.5px solid #38bdf8' : prevSent ? '1px solid rgba(249,115,22,0.55)' : '1px solid var(--border-color)',
+                              background: isPrev ? 'rgba(56, 189, 248, 0.1)' : prevSent ? 'rgba(249,115,22,0.08)' : 'var(--bg-secondary)',
                               cursor: 'pointer',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: '4px'
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                               <input
                                 type="checkbox"
                                 checked={r.included}
@@ -491,6 +500,14 @@ export default function SitohEmailModal({
                               <strong style={{ fontSize: '0.8rem', color: 'var(--text-primary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {r.businessName}
                               </strong>
+                              {prevSent && (
+                                <span
+                                  title={`Già inviata a ${prevSent.toEmail} il ${prevSent.sentAt ? new Date(prevSent.sentAt).toLocaleString('it-IT') : ''}`}
+                                  style={{ fontSize: '0.66rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: 'rgba(249,115,22,0.22)', color: '#fb923c', border: '1px solid rgba(249,115,22,0.55)', whiteSpace: 'nowrap' }}
+                                >
+                                  ⚠️ Già contattato {prevSent.sentAt ? new Date(prevSent.sentAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : ''}
+                                </span>
+                              )}
                               <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 6px', borderRadius: '8px', background: r.opportunityScore >= 55 ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.16)', color: r.opportunityScore >= 55 ? '#f87171' : '#fbbf24' }}>
                                 Opp. {r.opportunityScore}
                               </span>
