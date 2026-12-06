@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.72.0 — Ricerca Email con AI Web Search, Fix Analisi HTTPS &amp; Scheda Contatti in Alto</h4>
+                <ul style={noteUlStyle}>
+                  <li>🤖 <strong>Ricerca Email AI (stile Google AI Overview):</strong> Il recupero email LWA ora combina la scansione del sito (<em>Contatti / Privacy / Iubenda / Cloudflare</em>) con la <strong>Ricerca Web AI in tempo reale</strong> (OpenAI Web Search già attivo + supporto opzionale Gemini Google Search Grounding), riuscendo a trovare email e contatti anche per attività <strong>senza sito web</strong>, con <strong>solo pagina Facebook</strong> o che non espongono la mail sul sito!</li>
+                  <li>🔒 <strong>Fix Valutazione HTTPS &amp; Link Sicuri (addio &quot;Modalità non sicura&quot;):</strong> L&apos;analizzatore ora testa <strong>sempre prima <code>https://</code></strong> (anche quando Google Places salva <code>http://</code>), gestisce correttamente le catene SSL intermedie accettate da Chrome/Safari e apre tutti i siti con link sicuri <code>https://</code>. Migliorato anche il riconoscimento di CMP italiani (<em>MyAgilePrivacy, Moove GDPR, WebToffee, PrivacyLab</em>), Partita IVA e siti responsive con CSS esterno.</li>
+                  <li>📇 <strong>Contatti, Email, Sito Web e Ricerca Google in Cima alla Scheda:</strong> Spostato il blocco <em>Contatti, Sito &amp; Email</em> subito in alto nel pannello dettaglio LWA con campi rapidi modificabili per <strong>Email</strong>, <strong>Sito Web</strong> (con pulsante <em>Salva &amp; Analizza</em>) e <strong>Telefono</strong>, più ricerca 1-click <em>Web + AI</em> e <em>Cerca su Google</em>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>✉️ v2.71.1 — Restyling Mail Sitoh!: Saluto Naturale &quot;Ciao!&quot;, Compatta e Senza Bordi</h4>
                 <ul style={noteUlStyle}>
                   <li>💬 <strong>Saluto Pulito &amp; Zero Ripetizioni:</strong> Eliminato il doppio saluto &quot;Ciao Pizzeria…&quot;; la mail ora apre con un semplice e naturale <strong>&quot;Ciao!&quot;</strong> seguito direttamente da <em>&quot;Abbiamo dato un&apos;occhiata al vostro sito…&quot;</em>.</li>

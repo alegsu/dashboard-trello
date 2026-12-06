@@ -72,11 +72,26 @@ function getTechHealth(lead) {
   return Math.max(0, Math.min(100, 100 - rawTechOpp));
 }
 
+function getSafeWebsiteHref(lead) {
+  const finalUrl = lead?.audit?.url_final;
+  if (finalUrl && /^https:\/\//i.test(finalUrl)) return finalUrl;
+  const raw = String(lead?.website || '').trim();
+  if (!raw) return '';
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (/^http:\/\//i.test(raw)) {
+    // Se il sito NON è stato verificato esplicitamente come privo di HTTPS, apriamo sempre in HTTPS per evitare il warning "Non sicuro" di Chrome!
+    const explicitlyNoHttps = lead?.audit?.normativa?.details?.https === false && lead?.reachable;
+    return explicitlyNoHttps ? raw : raw.replace(/^http:\/\//i, 'https://');
+  }
+  return `https://${raw}`;
+}
+
 export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyUp', onOpportunitiesPromoted, onOpportunitySynced, onPipelineUpdated }) {
   // API Key settings
-  const [apiStatus, setApiStatus] = useState({ configured: false, masked: '' });
+  const [apiStatus, setApiStatus] = useState({ configured: false, masked: '', geminiConfigured: false, geminiMasked: '', openaiConfigured: false });
   const [showApiModal, setShowApiModal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [savingApiKey, setSavingApiKey] = useState(false);
 
   // Campaigns & Quick Audits history
@@ -133,7 +148,11 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
   // Detail Drawer
   const [detailLead, setDetailLead] = useState(null);
   const [manualEmailInput, setManualEmailInput] = useState('');
+  const [manualWebsiteInput, setManualWebsiteInput] = useState('');
+  const [manualPhoneInput, setManualPhoneInput] = useState('');
   const [savingManualEmail, setSavingManualEmail] = useState(false);
+  const [savingWebsite, setSavingWebsite] = useState(false);
+  const [savingPhone, setSavingPhone] = useState(false);
   const [toast, setToast] = useState('');
 
   // Sitoh! Outreach Email & IMAP Monitor (attivo SOLO sullo spazio Sitoh!)
@@ -193,6 +212,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
 
   useEffect(() => {
     setManualEmailInput(getPrimaryEmailFromLead(detailLead) || '');
+    setManualWebsiteInput(detailLead?.website || '');
+    setManualPhoneInput(detailLead?.phone || detailLead?.audit?.contacts?.phones?.[0] || '');
   }, [detailLead?.id]);
 
   const selectCampaign = async (campId) => {
@@ -220,21 +241,35 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     }
   };
 
-  // Save Google Places API Key
+  // Save Google Places API Key & optional Gemini API Key
   const handleSaveApiKey = async () => {
     setSavingApiKey(true);
     try {
+      const payload = {};
+      if (apiKeyInput.trim()) payload.apiKey = apiKeyInput.trim();
+      if (geminiApiKeyInput.trim()) payload.geminiApiKey = geminiApiKeyInput.trim();
+      if (Object.keys(payload).length === 0) {
+        setShowApiModal(false);
+        return;
+      }
       const res = await fetch('/api/lwa/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: apiKeyInput })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok) {
-        setApiStatus({ configured: data.configured, masked: data.masked || '' });
+        setApiStatus({
+          configured: data.configured,
+          masked: data.masked || '',
+          geminiConfigured: data.geminiConfigured,
+          geminiMasked: data.geminiMasked || '',
+          openaiConfigured: data.openaiConfigured
+        });
         setShowApiModal(false);
         setApiKeyInput('');
-        showToast(data.configured ? 'Google Places API Key salvata ✓' : 'Chiave rimossa');
+        setGeminiApiKeyInput('');
+        showToast('Impostazioni API salvate ✓');
       }
     } finally {
       setSavingApiKey(false);
@@ -501,26 +536,28 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     }
   };
 
-  // 4c. RECUPERO APPROFONDITO EMAIL (Contatti, Privacy, Iubenda, Cloudflare, Sitemap, MX)
-  const handleFindEmails = async (idsToScan) => {
+  // 4c. RECUPERO APPROFONDITO EMAIL (Sito/Contatti/Privacy/Iubenda + AI Web Search per chi non ha mail o sito)
+  const handleFindEmails = async (idsToScan, { forceAi = false } = {}) => {
     if (!idsToScan || idsToScan.length === 0 || findingEmails) return;
     setFindingEmails(true);
     let done = 0;
     let totalFound = 0;
+    let totalAiFound = 0;
     try {
-      const CHUNK = 5;
+      const CHUNK = 4;
       for (let i = 0; i < idsToScan.length; i += CHUNK) {
         const chunk = idsToScan.slice(i, i + CHUNK);
         setFindEmailsProgress(`${Math.min(idsToScan.length, done + chunk.length)}/${idsToScan.length}`);
         const res = await fetch('/api/lwa/find-emails', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ leadIds: chunk })
+          body: JSON.stringify({ leadIds: chunk, forceAi })
         });
         if (res.ok) {
           const data = await res.json();
           const byId = new Map((data.leads || []).map(l => [l.id, l]));
           totalFound += Number(data.foundCount || 0);
+          totalAiFound += Number(data.aiFoundCount || 0);
           const update = (list) => list.map(l => byId.get(l.id) || l);
           setLeads(update);
           setQuickAudits(update);
@@ -529,6 +566,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
             const updated = byId.get(prev.id);
             const firstEm = getPrimaryEmailFromLead(updated);
             if (firstEm) setManualEmailInput(firstEm);
+            if (updated.website) setManualWebsiteInput(updated.website);
+            if (updated.phone) setManualPhoneInput(updated.phone);
             return updated;
           });
           for (const opp of (data.syncedOpportunities || [])) {
@@ -539,8 +578,8 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       }
       showToast(
         totalFound > 0
-          ? `✉️ Recuperate +${totalFound} nuove email da Contatti/Privacy/Iubenda!`
-          : `🔍 Scansione approfondita completata (${done} siti controllati)`
+          ? `✉️ Recuperate +${totalFound} nuove email${totalAiFound > 0 ? ` (${totalAiFound} da AI Web Search)` : ''}!`
+          : `🔍 Ricerca Web + AI completata (${done} attività controllate)`
       );
     } catch {
       showToast('Errore durante il recupero email');
@@ -550,7 +589,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
     }
   };
 
-  // 4d. SALVA / AGGIORNA EMAIL MANUALE SU LEAD (E SINCRONIZZA CON OPPORTUNITÀ / PIPELINE)
+  // 4d. SALVA / AGGIORNA EMAIL, SITO WEB O TELEFONO SU LEAD (E SINCRONIZZA CON OPPORTUNITÀ / PIPELINE)
   const handleSaveManualEmail = async (leadId, emailValue) => {
     if (!leadId || savingManualEmail) return;
     setSavingManualEmail(true);
@@ -580,6 +619,74 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
       showToast('Errore salvataggio email');
     } finally {
       setSavingManualEmail(false);
+    }
+  };
+
+  const handleSaveManualWebsite = async (leadId, websiteValue, { reaudit = false } = {}) => {
+    if (!leadId || savingWebsite) return;
+    setSavingWebsite(true);
+    try {
+      const res = await fetch(`/api/lwa/leads/${leadId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website: String(websiteValue || '').trim(), reaudit })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(`⚠️ ${data.error || 'URL sito non valido'}`);
+        return;
+      }
+      if (data.lead) {
+        const update = (list) => list.map(l => (l.id === leadId ? data.lead : l));
+        setLeads(update);
+        setQuickAudits(update);
+        setDetailLead(prev => (prev && prev.id === leadId ? data.lead : prev));
+        setManualWebsiteInput(data.lead.website || '');
+        const firstEm = getPrimaryEmailFromLead(data.lead);
+        if (firstEm) setManualEmailInput(firstEm);
+        if (data.syncedOpportunity) {
+          onOpportunitySynced?.(data.syncedOpportunity);
+        }
+        showToast(
+          reaudit && data.lead.website
+            ? `🌐 Sito salvato e analizzato (${data.lead.reachable ? 'raggiungibile ✓' : 'KO'})`
+            : data.lead.website
+              ? '🌐 Sito web salvato ✓'
+              : 'Sito web rimosso'
+        );
+      }
+    } catch {
+      showToast('Errore salvataggio sito web');
+    } finally {
+      setSavingWebsite(false);
+    }
+  };
+
+  const handleSaveManualPhone = async (leadId, phoneValue) => {
+    if (!leadId || savingPhone) return;
+    setSavingPhone(true);
+    try {
+      const res = await fetch(`/api/lwa/leads/${leadId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: String(phoneValue || '').trim() })
+      });
+      const data = await res.json();
+      if (res.ok && data.lead) {
+        const update = (list) => list.map(l => (l.id === leadId ? data.lead : l));
+        setLeads(update);
+        setQuickAudits(update);
+        setDetailLead(prev => (prev && prev.id === leadId ? data.lead : prev));
+        setManualPhoneInput(data.lead.phone || '');
+        if (data.syncedOpportunity) {
+          onOpportunitySynced?.(data.syncedOpportunity);
+        }
+        showToast(phoneValue ? '📞 Telefono salvato ✓' : 'Telefono rimosso');
+      }
+    } catch {
+      showToast('Errore salvataggio telefono');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -886,20 +993,16 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
           {/* Right: Quiet Utilities + Single Primary CTA */}
           <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {(() => {
-              const missingEmailWebsiteIds = leads
-                .filter(l => {
-                  if (getPrimaryEmailFromLead(l)) return false;
-                  if (!l.website) return false;
-                  return !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(l.website);
-                })
+              const missingEmailIds = leads
+                .filter(l => !getPrimaryEmailFromLead(l))
                 .map(l => l.id);
-              if (missingEmailWebsiteIds.length === 0) return null;
+              if (missingEmailIds.length === 0) return null;
               return (
                 <button
                   type="button"
                   disabled={findingEmails}
-                  onClick={() => handleFindEmails(missingEmailWebsiteIds)}
-                  title="Scansiona Contatti, Privacy, Iubenda e Cloudflare sui siti senza email"
+                  onClick={() => handleFindEmails(missingEmailIds)}
+                  title="Cerca email sui siti (Contatti, Privacy, Iubenda, Cloudflare) e via AI Web Search anche per attività senza sito o solo Facebook"
                   style={{
                     padding: '0.3rem 0.65rem',
                     borderRadius: '6px',
@@ -914,7 +1017,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                     gap: '5px'
                   }}
                 >
-                  <Mail size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})` : `Recupera email (${missingEmailWebsiteIds.length})`}
+                  <Mail size={12} /> {findingEmails ? `Ricerca (${findEmailsProgress || '…'})` : `Recupera email (${missingEmailIds.length})`}
                 </button>
               );
             })()}
@@ -1762,7 +1865,7 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                             <div style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '2px' }}>
                               {l.website ? (
                                 <a
-                                  href={l.website.startsWith('http') ? l.website : `https://${l.website}`}
+                                  href={getSafeWebsiteHref(l)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={e => e.stopPropagation()}
@@ -1943,24 +2046,26 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                 </div>
                 {detailLead.website && (
                   <a
-                    href={detailLead.website.startsWith('http') ? detailLead.website : `https://${detailLead.website}`}
+                    href={getSafeWebsiteHref(detailLead)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '5px', fontSize: '0.8rem', color: 'var(--accent-primary)' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '5px', fontSize: '0.8rem', color: 'var(--accent-primary)', textDecoration: 'none' }}
                   >
-                    <Globe size={13} /> {detailLead.website} <ExternalLink size={11} />
+                    <Globe size={13} /> {getSafeWebsiteHref(detailLead).replace(/^https?:\/\//i, '').replace(/\/+$/, '')} <ExternalLink size={11} />
                   </a>
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setOutreachModal({ open: true, tab: 'compose', leads: [detailLead] })}
-                  title="Prepara e invia l'email HTML di presentazione Sitoh! per questo sito"
-                  style={{ padding: '4px 9px', borderRadius: '999px', border: '1.5px solid #111', background: '#faf8f4', color: '#111', boxShadow: '2px 2px 0 #b9d9ea', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                >
-                  <Mail size={12} /> Mail Sitoh!
-                </button>
+                {isSitohWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => setOutreachModal({ open: true, tab: 'compose', leads: [detailLead] })}
+                    title="Prepara e invia l'email di presentazione Sitoh! per questo sito"
+                    style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#f97316', color: '#ffffff', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <Mail size={12} /> Mail Sitoh!
+                  </button>
+                )}
                 {detailLead.website && (
                   <button
                     type="button"
@@ -1976,6 +2081,326 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
                   <X size={20} />
                 </button>
               </div>
+            </div>
+
+            {/* TOP PRIORITY BOX: Contatti, Email, Sito Web & Ricerca Google (facili da cercare e compilare subito!) */}
+            <div style={{ padding: '0.85rem 0.95rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+                  Contatti, Sito &amp; Email
+                </strong>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={findingEmails}
+                    onClick={() => handleFindEmails([detailLead.id], { forceAi: true })}
+                    title="Scansiona sito (Contatti/Privacy/Iubenda) + Ricerca Web AI stile Google AI Overview"
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(56,189,248,0.45)',
+                      background: 'rgba(56,189,248,0.12)',
+                      color: '#7dd3fc',
+                      fontSize: '0.73rem',
+                      fontWeight: 600,
+                      cursor: findingEmails ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    <Sparkles size={12} /> {findingEmails ? 'Ricerca Web + AI…' : 'Cerca Email (Web + AI)'}
+                  </button>
+                  <a
+                    href={`https://www.google.com/search?q=${encodeURIComponent(`${detailLead.name} ${detailLead.city || ''} email`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.73rem',
+                      fontWeight: 600,
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                    title="Cerca su Google (email e contatti) in una nuova scheda"
+                  >
+                    <Search size={11} /> Cerca su Google <ExternalLink size={10} />
+                  </a>
+                </div>
+              </div>
+
+              {(() => {
+                const emailsList = detailLead.audit?.contacts?.emails || [];
+                const pecList = detailLead.audit?.contacts?.pecEmails || [];
+                const sourcesMap = detailLead.audit?.contacts?.emailSources || {};
+                const suggestedEm = detailLead.audit?.contacts?.suggestedEmail || '';
+                const discoveredWeb = detailLead.audit?.contacts?.discoveredWebsite || '';
+                const extraPhones = [detailLead.phone, ...(detailLead.audit?.contacts?.phones || [])]
+                  .filter(Boolean)
+                  .filter((v, i, a) => a.indexOf(v) === i);
+                const socialsEntries = Object.entries(detailLead.audit?.contacts?.socials || {});
+
+                const inputStyle = {
+                  flex: '1 1 200px',
+                  padding: '0.36rem 0.6rem',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.77rem',
+                  minWidth: 0
+                };
+                const labelStyle = {
+                  width: '62px',
+                  flexShrink: 0,
+                  fontSize: '0.73rem',
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)'
+                };
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                    {/* 1. Email Quick Fill */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSaveManualEmail(detailLead.id, manualEmailInput);
+                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+                    >
+                      <span style={labelStyle}>Email</span>
+                      <input
+                        type="email"
+                        value={manualEmailInput}
+                        onChange={(e) => setManualEmailInput(e.target.value)}
+                        placeholder="info@azienda.it (incolla o scrivi e premi Invio)"
+                        style={inputStyle}
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingManualEmail}
+                        style={{
+                          padding: '0.36rem 0.72rem',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: '#0ea5e9',
+                          color: '#fff',
+                          fontWeight: 600,
+                          fontSize: '0.73rem',
+                          cursor: savingManualEmail ? 'wait' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {savingManualEmail ? '…' : 'Salva'}
+                      </button>
+                    </form>
+
+                    {/* Emails / PEC / Suggestions Pills */}
+                    {(emailsList.length > 0 || pecList.length > 0 || (emailsList.length === 0 && suggestedEm)) && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', alignItems: 'center', paddingLeft: '68px' }}>
+                        {emailsList.map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            onClick={() => setManualEmailInput(em)}
+                            title="Clicca per selezionare nel campo email"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '1px 7px',
+                              borderRadius: '4px',
+                              background: 'rgba(56,189,248,0.12)',
+                              border: '1px solid rgba(56,189,248,0.35)',
+                              color: '#7dd3fc',
+                              fontWeight: 600,
+                              fontSize: '0.71rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {em}
+                            {sourcesMap[em] && (
+                              <span style={{ fontSize: '0.62rem', opacity: 0.8, background: 'rgba(0,0,0,0.22)', padding: '0px 4px', borderRadius: '3px' }}>
+                                {sourcesMap[em]}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                        {pecList.map((pec) => (
+                          <span
+                            key={pec}
+                            style={{
+                              padding: '1px 7px',
+                              borderRadius: '4px',
+                              background: 'rgba(245,158,11,0.12)',
+                              border: '1px solid rgba(245,158,11,0.32)',
+                              color: '#fbbf24',
+                              fontWeight: 600,
+                              fontSize: '0.7rem'
+                            }}
+                          >
+                            PEC: {pec}
+                          </span>
+                        ))}
+                        {emailsList.length === 0 && suggestedEm && (
+                          <button
+                            type="button"
+                            disabled={savingManualEmail}
+                            onClick={() => handleSaveManualEmail(detailLead.id, suggestedEm)}
+                            style={{
+                              padding: '1px 8px',
+                              borderRadius: '4px',
+                              border: '1px dashed rgba(139,92,246,0.55)',
+                              background: 'rgba(139,92,246,0.14)',
+                              color: '#c4b5fd',
+                              fontSize: '0.7rem',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                            title="Dominio con server posta MX attivo: clicca per usare questa email"
+                          >
+                            + Usa {suggestedEm} (MX ✓)
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 2. Sito Web Quick Fill + Analyze */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSaveManualWebsite(detailLead.id, manualWebsiteInput, { reaudit: true });
+                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+                    >
+                      <span style={labelStyle}>Sito web</span>
+                      <input
+                        type="text"
+                        value={manualWebsiteInput}
+                        onChange={(e) => setManualWebsiteInput(e.target.value)}
+                        placeholder="https://www.esempio.it"
+                        style={inputStyle}
+                      />
+                      <button
+                        type="button"
+                        disabled={savingWebsite}
+                        onClick={() => handleSaveManualWebsite(detailLead.id, manualWebsiteInput, { reaudit: false })}
+                        style={{
+                          padding: '0.36rem 0.62rem',
+                          borderRadius: '6px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-primary)',
+                          color: 'var(--text-primary)',
+                          fontWeight: 600,
+                          fontSize: '0.73rem',
+                          cursor: savingWebsite ? 'wait' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        Salva
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingWebsite || !manualWebsiteInput.trim()}
+                        title="Salva il sito web e lancia subito l'analisi tecnica HTTPS/GDPR/Mobile"
+                        style={{
+                          padding: '0.36rem 0.7rem',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: 'var(--accent-primary)',
+                          color: '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '0.73rem',
+                          cursor: savingWebsite ? 'wait' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {savingWebsite ? 'Analisi…' : 'Salva & Analizza'}
+                      </button>
+                    </form>
+
+                    {discoveredWeb && (!detailLead.website || /facebook\.com|instagram\.com/i.test(detailLead.website)) && (
+                      <div style={{ paddingLeft: '68px' }}>
+                        <button
+                          type="button"
+                          disabled={savingWebsite}
+                          onClick={() => {
+                            setManualWebsiteInput(discoveredWeb);
+                            handleSaveManualWebsite(detailLead.id, discoveredWeb, { reaudit: true });
+                          }}
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            border: '1px dashed rgba(16,185,129,0.5)',
+                            background: 'rgba(16,185,129,0.12)',
+                            color: '#34d399',
+                            fontSize: '0.71rem',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          + Sito trovato da AI: {discoveredWeb} (Imposta &amp; Analizza)
+                        </button>
+                      </div>
+                    )}
+
+                    {/* 3. Telefono Quick Fill */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSaveManualPhone(detailLead.id, manualPhoneInput);
+                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+                    >
+                      <span style={labelStyle}>Telefono</span>
+                      <input
+                        type="text"
+                        value={manualPhoneInput}
+                        onChange={(e) => setManualPhoneInput(e.target.value)}
+                        placeholder="+39 …"
+                        style={inputStyle}
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingPhone}
+                        style={{
+                          padding: '0.36rem 0.68rem',
+                          borderRadius: '6px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-primary)',
+                          color: 'var(--text-primary)',
+                          fontWeight: 600,
+                          fontSize: '0.73rem',
+                          cursor: savingPhone ? 'wait' : 'pointer',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {savingPhone ? '…' : 'Salva'}
+                      </button>
+                    </form>
+
+                    {/* Extra phones / Social links */}
+                    {(extraPhones.length > 1 || socialsEntries.length > 0) && (
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', paddingLeft: '68px', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                        {extraPhones.length > 1 && (
+                          <span>Altri tel: {extraPhones.slice(1).join(', ')}</span>
+                        )}
+                        {socialsEntries.map(([plat, href]) => (
+                          <a key={plat} href={href} target="_blank" rel="noopener noreferrer" style={{ padding: '1px 7px', borderRadius: '4px', background: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', fontSize: '0.71rem', textDecoration: 'none', textTransform: 'capitalize' }}>
+                            {plat} ↗
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* 5° Pilastro: Valutazione Estetica & Breakdown Visivo (Tecnico vs Design) */}
@@ -2165,195 +2590,6 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
               ))}
             </div>
 
-            {/* Contacts & Socials Extracted + Deep Email Finder & Manual Edit */}
-            <div style={{ padding: '0.85rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
-                <strong style={{ fontSize: '0.82rem' }}>📇 Contatti &amp; Email ({isSitohWorkspace ? 'pronti per Pipeline & Mail Sitoh!' : 'pronti per Pipeline'})</strong>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {detailLead.website && !/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(detailLead.website) && (
-                    <button
-                      type="button"
-                      disabled={findingEmails}
-                      onClick={() => handleFindEmails([detailLead.id])}
-                      style={{
-                        padding: '3px 9px',
-                        borderRadius: '6px',
-                        border: '1px solid rgba(16,185,129,0.55)',
-                        background: 'rgba(16,185,129,0.14)',
-                        color: '#34d399',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        cursor: findingEmails ? 'wait' : 'pointer'
-                      }}
-                    >
-                      {findingEmails ? 'Ricerca…' : '🔍 Cerca Email Approfondita'}
-                    </button>
-                  )}
-                  <a
-                    href={`https://www.google.com/search?q=${encodeURIComponent(`"${detailLead.name}" ${detailLead.city || ''} email OR "@"`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      padding: '3px 9px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-color)',
-                      background: 'var(--bg-primary)',
-                      color: 'var(--text-secondary)',
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      textDecoration: 'none'
-                    }}
-                    title="Cerca l'email su Google in una nuova scheda"
-                  >
-                    🔎 Cerca su Google ↗
-                  </a>
-                </div>
-              </div>
-
-              {(() => {
-                const emailsList = detailLead.audit?.contacts?.emails || [];
-                const pecList = detailLead.audit?.contacts?.pecEmails || [];
-                const sourcesMap = detailLead.audit?.contacts?.emailSources || {};
-                const suggestedEm = detailLead.audit?.contacts?.suggestedEmail || '';
-                return (
-                  <div style={{ fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px', color: 'var(--text-secondary)' }}>
-                    {emailsList.length > 0 ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                        <span>✉️ Email trovate:</span>
-                        {emailsList.map((em) => (
-                          <span
-                            key={em}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              background: 'rgba(56,189,248,0.14)',
-                              border: '1px solid rgba(56,189,248,0.4)',
-                              color: '#7dd3fc',
-                              fontWeight: 700,
-                              fontSize: '0.74rem'
-                            }}
-                          >
-                            {em}
-                            {sourcesMap[em] && (
-                              <span style={{ fontSize: '0.64rem', opacity: 0.85, background: 'rgba(0,0,0,0.22)', padding: '0px 5px', borderRadius: '6px' }}>
-                                {sourcesMap[em]}
-                              </span>
-                            )}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <div>✉️ Email: <strong style={{ color: '#f87171' }}>Nessuna rilevata sul sito</strong></div>
-                    )}
-
-                    {pecList.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                        <span>📮 PEC rilevata:</span>
-                        {pecList.map((pec) => (
-                          <span
-                            key={pec}
-                            style={{
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              background: 'rgba(245,158,11,0.14)',
-                              border: '1px solid rgba(245,158,11,0.35)',
-                              color: '#fbbf24',
-                              fontWeight: 600,
-                              fontSize: '0.72rem'
-                            }}
-                          >
-                            {pec}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {emailsList.length === 0 && suggestedEm && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '6px 10px', borderRadius: '7px', background: 'rgba(139,92,246,0.12)', border: '1px dashed rgba(139,92,246,0.45)' }}>
-                        <span style={{ color: '#c4b5fd', fontSize: '0.74rem' }}>
-                          💡 Dominio con server posta attivo (MX ✓): vuoi provare <strong>{suggestedEm}</strong>?
-                        </span>
-                        <button
-                          type="button"
-                          disabled={savingManualEmail}
-                          onClick={() => handleSaveManualEmail(detailLead.id, suggestedEm)}
-                          style={{
-                            padding: '2px 9px',
-                            borderRadius: '6px',
-                            border: 'none',
-                            background: '#8b5cf6',
-                            color: '#fff',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          + Usa {suggestedEm}
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Manual Email Input / Override (auto-syncs to Opportunità / Pipeline!) */}
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSaveManualEmail(detailLead.id, manualEmailInput);
-                      }}
-                      style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: '2px' }}
-                    >
-                      <input
-                        type="email"
-                        value={manualEmailInput}
-                        onChange={(e) => setManualEmailInput(e.target.value)}
-                        placeholder="Inserisci o modifica email manualmente (es. info@azienda.it)…"
-                        style={{
-                          flex: '1 1 220px',
-                          padding: '0.38rem 0.65rem',
-                          borderRadius: '6px',
-                          border: '1px solid var(--border-color)',
-                          background: 'var(--bg-primary)',
-                          color: 'var(--text-primary)',
-                          fontSize: '0.77rem'
-                        }}
-                      />
-                      <button
-                        type="submit"
-                        disabled={savingManualEmail}
-                        style={{
-                          padding: '0.38rem 0.8rem',
-                          borderRadius: '6px',
-                          border: 'none',
-                          background: '#0ea5e9',
-                          color: '#fff',
-                          fontWeight: 700,
-                          fontSize: '0.75rem',
-                          cursor: savingManualEmail ? 'wait' : 'pointer'
-                        }}
-                      >
-                        {savingManualEmail ? 'Salvataggio…' : '💾 Salva Email'}
-                      </button>
-                    </form>
-
-                    <div>📞 Telefono: <strong style={{ color: 'var(--text-primary)' }}>{[detailLead.phone, ...(detailLead.audit?.contacts?.phones || [])].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'Nessuno rilevato'}</strong></div>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
-                      {Object.entries(detailLead.audit?.contacts?.socials || {}).length === 0 ? (
-                        <span>Social: Nessun link social rilevato nel sito</span>
-                      ) : (
-                        Object.entries(detailLead.audit.contacts.socials).map(([plat, href]) => (
-                          <a key={plat} href={href} target="_blank" rel="noopener noreferrer" style={{ padding: '2px 8px', borderRadius: '6px', background: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--accent-primary)', fontSize: '0.74rem', textDecoration: 'none', textTransform: 'capitalize' }}>
-                            {plat} ↗
-                          </a>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
             {/* WHOIS & Hosting (Level 2) */}
             <div style={{ padding: '0.85rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
@@ -2392,43 +2628,68 @@ export default function LwaAnalyzerView({ currentUser, activeWorkspace = 'ShinyU
         </div>
       )}
 
-      {/* Google Places API Settings Modal */}
+      {/* API Settings Modal (Google Places + AI Web Search) */}
       {showApiModal && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 10001, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
           onClick={() => setShowApiModal(false)}
         >
           <div
-            style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-color)', borderRadius: '12px', width: '460px', maxWidth: '100%', padding: '1.4rem' }}
+            style={{ background: 'var(--bg-primary)', border: '1px solid var(--border-color)', borderRadius: '10px', width: '480px', maxWidth: '100%', padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
             onClick={e => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>🔑 Google Places API Key (New)</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem' }}>Impostazioni API Ricerca &amp; Email AI</h3>
               <button type="button" onClick={() => setShowApiModal(false)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                 <X size={18} />
               </button>
             </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-              Serve solo per la <strong>Ricerca Massiva Aziende</strong> (Regione/CAP/Tipologia). L&apos;<strong>Analisi Rapida Singolo Sito</strong> funziona sempre gratuitamente senza chiave API!
-            </p>
-            {apiStatus.configured && (
-              <div style={{ fontSize: '0.78rem', color: '#10b981', marginBottom: '0.7rem', padding: '0.45rem 0.65rem', borderRadius: '6px', background: 'rgba(16,185,129,0.12)' }}>
-                ✅ Chiave attuale salvata: <code>{apiStatus.masked}</code>
+
+            <div>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: '4px' }}>Google Places API Key (New)</div>
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '0 0 6px' }}>
+                Serve per la <strong>Ricerca Massiva Places</strong> (Regione/CAP/Tipologia).
+              </p>
+              {apiStatus.configured && (
+                <div style={{ fontSize: '0.75rem', color: '#10b981', marginBottom: '6px', padding: '0.38rem 0.6rem', borderRadius: '6px', background: 'rgba(16,185,129,0.1)' }}>
+                  ✓ Salvata: <code>{apiStatus.masked}</code>
+                </div>
+              )}
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={e => setApiKeyInput(e.target.value)}
+                placeholder="Nuova Google Places API Key (AIza…)"
+                style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.8rem' }}
+              />
+            </div>
+
+            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: '4px' }}>Ricerca Email AI (stile Google AI Overview)</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '6px', lineHeight: 1.45 }}>
+                {apiStatus.geminiConfigured ? (
+                  <span style={{ color: '#10b981' }}>✓ <strong>Google Gemini Search Grounding</strong> attivo ({apiStatus.geminiMasked})</span>
+                ) : apiStatus.openaiConfigured ? (
+                  <span style={{ color: '#10b981' }}>✓ <strong>OpenAI Web Search</strong> già attivo sul server. Opzionalmente puoi aggiungere una chiave Gemini (gratuita su Google AI Studio) per usare direttamente l&apos;indice Google Search.</span>
+                ) : (
+                  <span style={{ color: '#f59e0b' }}>Inserisci una <strong>Gemini API Key</strong> per abilitare la ricerca email via Google Search AI.</span>
+                )}
               </div>
-            )}
-            <input
-              type="password"
-              value={apiKeyInput}
-              onChange={e => setApiKeyInput(e.target.value)}
-              placeholder="Incolla la tua Google Places API Key (AIza…)"
-              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', marginBottom: '1rem' }}
-            />
+              <input
+                type="password"
+                value={geminiApiKeyInput}
+                onChange={e => setGeminiApiKeyInput(e.target.value)}
+                placeholder="Opzionale: Gemini API Key (AIza…) per Google Search Grounding"
+                style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: '0.8rem' }}
+              />
+            </div>
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button type="button" onClick={() => setShowApiModal(false)} style={{ padding: '0.45rem 0.9rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer' }}>
-                Annulla
+              <button type="button" onClick={() => setShowApiModal(false)} style={{ padding: '0.42rem 0.85rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer', fontSize: '0.8rem' }}>
+                Chiudi
               </button>
-              <button type="button" onClick={handleSaveApiKey} disabled={savingApiKey} style={{ padding: '0.45rem 1rem', borderRadius: '6px', border: 'none', background: 'var(--accent-primary)', color: '#0f172a', fontWeight: 700, cursor: 'pointer' }}>
-                {savingApiKey ? 'Salvataggio…' : 'Salva Chiave'}
+              <button type="button" onClick={handleSaveApiKey} disabled={savingApiKey} style={{ padding: '0.42rem 0.95rem', borderRadius: '6px', border: 'none', background: 'var(--accent-primary)', color: '#0f172a', fontWeight: 700, cursor: 'pointer', fontSize: '0.8rem' }}>
+                {savingApiKey ? 'Salvataggio…' : 'Salva Chiavi'}
               </button>
             </div>
           </div>

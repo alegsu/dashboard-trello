@@ -23,11 +23,14 @@ export async function POST(request) {
         try { prevAudit = lead.auditJson ? JSON.parse(lead.auditJson) : {}; } catch {}
         const prevEmails = Array.isArray(prevAudit?.contacts?.emails) ? prevAudit.contacts.emails : [];
         const prevSources = prevAudit?.contacts?.emailSources || {};
-        const manualEmails = prevEmails.filter(e => prevSources[e] === 'Manuale');
+        const preservedEmails = prevEmails.filter(e => {
+          const src = String(prevSources[e] || '');
+          return src === 'Manuale' || src.startsWith('AI Web') || src.startsWith('Google AI');
+        });
 
         const audit = await auditWebsite(lead.website, { includeWhois: false });
-        if (manualEmails.length > 0) {
-          const mergedEmails = Array.from(new Set([...manualEmails, ...(audit.contacts?.emails || [])])).slice(0, 8);
+        if (preservedEmails.length > 0) {
+          const mergedEmails = Array.from(new Set([...preservedEmails, ...(audit.contacts?.emails || [])])).slice(0, 8);
           audit.contacts = {
             ...(audit.contacts || { emails: [], phones: [], socials: {} }),
             emails: mergedEmails,
@@ -35,16 +38,23 @@ export async function POST(request) {
           };
         }
 
+        // Se Google Places aveva salvato http:// ma il sito funziona regolarmente in HTTPS, aggiorna l'URL a https://
+        let normalizedWebsite = lead.website;
+        if (audit.reachable && audit.url_final?.startsWith('https://') && String(lead.website || '').toLowerCase().startsWith('http://')) {
+          normalizedWebsite = audit.url_final;
+        }
+
         const techHealth = audit.reachable ? Math.max(0, 100 - (audit.opportunity_score || 0)) : 0;
         const computed = computeGlobalOpportunityScore({
           technicalScore: techHealth,
           designRating: lead.designRating || 'NONE',
           reachable: Boolean(audit.reachable),
-          hasWebsite: Boolean(lead.website)
+          hasWebsite: Boolean(normalizedWebsite)
         });
         const saved = await prisma.lwaLead.update({
           where: { id: lead.id },
           data: {
+            website: normalizedWebsite,
             analyzed: true,
             reachable: Boolean(audit.reachable),
             httpStatus: audit.http_status,

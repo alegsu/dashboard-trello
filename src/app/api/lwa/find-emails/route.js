@@ -1,23 +1,28 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/utils/prisma';
 import { auditWebsite, harvestEmailsForWebsite, computeGlobalOpportunityScore } from '@/utils/lwaAnalyzer';
+import { findBusinessContactsViaAiSearch, getAiSearchConfig } from '@/utils/lwaAiSearch';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// POST /api/lwa/find-emails - Recupero approfondito email (Contatti, Privacy, Iubenda, Cloudflare, Sitemap, MX)
+const PURE_SOCIAL_RE = /facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i;
+
+// POST /api/lwa/find-emails - Recupero approfondito email (Sito/Contatti/Privacy/Iubenda + AI Web Search per chi non ha mail o sito)
 export async function POST(request) {
   try {
-    const { leadIds } = await request.json();
+    const { leadIds, forceAi = false } = await request.json();
     if (!Array.isArray(leadIds) || leadIds.length === 0) {
       return NextResponse.json({ error: 'leadIds richiesto' }, { status: 400 });
     }
 
     const leads = await prisma.lwaLead.findMany({
-      where: { id: { in: leadIds.slice(0, 6) } }
+      where: { id: { in: leadIds.slice(0, 5) } }
     });
 
+    const aiConfig = await getAiSearchConfig();
     let foundCount = 0;
+    let aiFoundCount = 0;
     const syncedOpportunities = [];
 
     const updatedLeads = await Promise.all(
@@ -31,35 +36,56 @@ export async function POST(request) {
         const existingSources = audit?.contacts?.emailSources || {};
         const existingPec = Array.isArray(audit?.contacts?.pecEmails) ? audit.contacts.pecEmails : [];
 
-        // Se il lead non ha sito web, restituiamo lo stato attuale senza errori
-        if (!lead.website) {
-          return {
-            ...lead,
-            audit,
-            level2: lead.level2Json ? JSON.parse(lead.level2Json) : null
-          };
-        }
+        const hasWebsite = Boolean(lead.website && String(lead.website).trim());
+        const isPureSocial = hasWebsite && PURE_SOCIAL_RE.test(lead.website);
 
-        // Se il sito era marcato non raggiungibile ma non è un social (tranne linktree), eseguiamo un audit fresco che include anche il recupero email!
-        const isPureSocial = /facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|youtube\.com/i.test(lead.website);
         let refreshedAudit = null;
-        if (!lead.reachable && !isPureSocial) {
-          refreshedAudit = await auditWebsite(lead.website, { includeWhois: false }).catch(() => null);
-        }
-
-        const baseAudit = refreshedAudit?.reachable ? refreshedAudit : audit;
-        const harvested = await harvestEmailsForWebsite({
-          url: lead.website,
-          finalUrl: baseAudit.url_final || lead.website,
-          deep: true
-        }).catch(() => ({
+        let harvested = {
           emails: [],
           pecEmails: [],
           emailSources: {},
           pagesChecked: [],
           mxValid: false,
           suggestedEmail: ''
-        }));
+        };
+
+        // 1. Scansione profonda del sito web (se presente e non solo social)
+        if (hasWebsite && !isPureSocial) {
+          if (!lead.reachable) {
+            refreshedAudit = await auditWebsite(lead.website, { includeWhois: false }).catch(() => null);
+          }
+          const baseForCrawl = refreshedAudit?.reachable ? refreshedAudit : audit;
+          harvested = await harvestEmailsForWebsite({
+            url: lead.website,
+            finalUrl: baseForCrawl.url_final || lead.website,
+            deep: true
+          }).catch(() => harvested);
+        }
+
+        const baseAudit = refreshedAudit?.reachable ? refreshedAudit : audit;
+        const siteEmailsFound = Array.from(
+          new Set([...(harvested.emails || []), ...(baseAudit?.contacts?.emails || [])].filter(Boolean))
+        );
+
+        // 2. AI Web Search (Google Search Grounding / OpenAI Web Search) — stile Google AI Overview!
+        // Scatta automaticamente se non abbiamo trovato email sul sito, o se l'attività non ha sito / ha solo Facebook, oppure se richiesto esplicitamente (forceAi)
+        let aiResult = null;
+        const shouldRunAi = aiConfig.enabled && (forceAi || siteEmailsFound.length === 0 || !hasWebsite || isPureSocial);
+        if (shouldRunAi) {
+          aiResult = await findBusinessContactsViaAiSearch({
+            name: lead.name,
+            city: lead.city,
+            province: lead.province,
+            cap: lead.cap,
+            address: lead.address,
+            category: lead.category,
+            website: lead.website,
+            config: aiConfig
+          }).catch(() => null);
+          if (aiResult?.emails?.length > 0) {
+            aiFoundCount++;
+          }
+        }
 
         // Unisci email trovate preservando eventuali email inserite manualmente
         const manualEmails = existingEmails.filter(e => existingSources[e] === 'Manuale');
@@ -67,6 +93,7 @@ export async function POST(request) {
           new Set([
             ...manualEmails,
             ...(harvested.emails || []),
+            ...(aiResult?.emails || []),
             ...(baseAudit?.contacts?.emails || []),
             ...existingEmails
           ].filter(Boolean))
@@ -75,6 +102,7 @@ export async function POST(request) {
         const mergedPec = Array.from(
           new Set([
             ...(harvested.pecEmails || []),
+            ...(aiResult?.pecEmails || []),
             ...(baseAudit?.contacts?.pecEmails || []),
             ...existingPec
           ].filter(Boolean))
@@ -83,12 +111,16 @@ export async function POST(request) {
         const mergedSources = {
           ...(baseAudit?.contacts?.emailSources || {}),
           ...(harvested.emailSources || {}),
+          ...(aiResult?.emailSources || {}),
           ...existingSources
         };
 
         if (mergedEmails.length > existingEmails.length) {
           foundCount++;
         }
+
+        const discoveredWebsite =
+          (!hasWebsite || isPureSocial) && aiResult?.website ? aiResult.website : (baseAudit?.contacts?.discoveredWebsite || '');
 
         const nextAudit = {
           ...baseAudit,
@@ -97,8 +129,11 @@ export async function POST(request) {
             emails: mergedEmails,
             pecEmails: mergedPec,
             emailSources: mergedSources,
-            mxValid: Boolean(harvested.mxValid),
-            suggestedEmail: mergedEmails.length === 0 ? (harvested.suggestedEmail || '') : '',
+            mxValid: Boolean(harvested.mxValid || baseAudit?.contacts?.mxValid),
+            suggestedEmail: mergedEmails.length === 0 ? (harvested.suggestedEmail || baseAudit?.contacts?.suggestedEmail || '') : '',
+            discoveredWebsite: discoveredWebsite || undefined,
+            aiSearchedAt: aiResult?.attempted ? new Date().toISOString() : (baseAudit?.contacts?.aiSearchedAt || undefined),
+            aiProvider: aiResult?.provider || baseAudit?.contacts?.aiProvider || undefined,
             emailCheckedAt: new Date().toISOString()
           }
         };
@@ -107,32 +142,42 @@ export async function POST(request) {
           auditJson: JSON.stringify(nextAudit)
         };
 
-        // Se il sito era KO e ora è raggiungibile, aggiorna anche i punteggi tecnici
-        if (refreshedAudit?.reachable && !lead.reachable) {
-          const techHealth = Math.max(0, 100 - (refreshedAudit.opportunity_score || 0));
-          const computed = computeGlobalOpportunityScore({
-            technicalScore: techHealth,
-            designRating: lead.designRating || 'NONE',
-            reachable: true,
-            hasWebsite: Boolean(lead.website)
-          });
-          Object.assign(updateData, {
-            analyzed: true,
-            reachable: true,
-            httpStatus: refreshedAudit.http_status,
-            loadTimeMs: refreshedAudit.load_time_ms,
-            technicalScore: techHealth,
-            opportunityScore: computed.opportunityScore,
-            opportunityLabel: computed.opportunityLabel,
-            normativaGrade: refreshedAudit.normativa?.grade || 'nd',
-            normativaScore: refreshedAudit.normativa?.score || 0,
-            cmsGrade: refreshedAudit.cms?.grade || 'nd',
-            cmsSummary: refreshedAudit.cms?.summary || '',
-            responsiveGrade: refreshedAudit.responsive?.grade || 'nd',
-            responsiveScore: refreshedAudit.responsive?.score || 0,
-            aggiornamentoGrade: refreshedAudit.aggiornamento?.grade || 'nd',
-            aggiornamentoScore: refreshedAudit.aggiornamento?.score || 0
-          });
+        // Se il telefono era vuoto e l'AI lo ha trovato, salvalo!
+        if (!lead.phone && aiResult?.phone) {
+          updateData.phone = aiResult.phone;
+        }
+
+        // Se il sito era KO (o http://) e ora è raggiungibile in HTTPS, aggiorna punteggi e URL pulito
+        if (refreshedAudit?.reachable) {
+          if (refreshedAudit.url_final?.startsWith('https://') && lead.website?.startsWith('http://')) {
+            updateData.website = refreshedAudit.url_final;
+          }
+          if (!lead.reachable) {
+            const techHealth = Math.max(0, 100 - (refreshedAudit.opportunity_score || 0));
+            const computed = computeGlobalOpportunityScore({
+              technicalScore: techHealth,
+              designRating: lead.designRating || 'NONE',
+              reachable: true,
+              hasWebsite: Boolean(lead.website)
+            });
+            Object.assign(updateData, {
+              analyzed: true,
+              reachable: true,
+              httpStatus: refreshedAudit.http_status,
+              loadTimeMs: refreshedAudit.load_time_ms,
+              technicalScore: techHealth,
+              opportunityScore: computed.opportunityScore,
+              opportunityLabel: computed.opportunityLabel,
+              normativaGrade: refreshedAudit.normativa?.grade || 'nd',
+              normativaScore: refreshedAudit.normativa?.score || 0,
+              cmsGrade: refreshedAudit.cms?.grade || 'nd',
+              cmsSummary: refreshedAudit.cms?.summary || '',
+              responsiveGrade: refreshedAudit.responsive?.grade || 'nd',
+              responsiveScore: refreshedAudit.responsive?.score || 0,
+              aggiornamentoGrade: refreshedAudit.aggiornamento?.grade || 'nd',
+              aggiornamentoScore: refreshedAudit.aggiornamento?.score || 0
+            });
+          }
         }
 
         const saved = await prisma.lwaLead.update({
@@ -149,6 +194,12 @@ export async function POST(request) {
               data: { email: mergedEmails[0] },
               include: { spottedBy: { select: { id: true, name: true, email: true } } }
             });
+            if (opp.convertedLeadId) {
+              await prisma.lead.update({
+                where: { id: opp.convertedLeadId },
+                data: { email: mergedEmails[0] }
+              }).catch(() => {});
+            }
             let flags = [];
             let services = [];
             try { flags = JSON.parse(savedOpp.flags || '[]'); } catch {}
@@ -168,6 +219,9 @@ export async function POST(request) {
     return NextResponse.json({
       leads: updatedLeads,
       foundCount,
+      aiFoundCount,
+      aiEnabled: aiConfig.enabled,
+      aiProvider: aiConfig.hasGemini ? 'Google AI' : (aiConfig.hasOpenAI ? 'AI Web' : ''),
       syncedOpportunities
     });
   } catch (error) {

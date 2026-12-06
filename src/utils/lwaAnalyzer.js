@@ -20,8 +20,8 @@ const BROWSER_HEADERS = {
 
 const PRIVACY_RE = /(privacy[\s\-_]*policy|informativa[\s\-_]*privacy|tutela[\s\-_]*privacy|trattamento[\s\-_]*dati|gdpr|privacy)/i;
 const COOKIE_POLICY_RE = /(cookie[\s\-_]*policy|informativa[\s\-_]*cookie|gestione[\s\-_]*cookie|cookies)/i;
-const PIVA_RE = /(p\.?\s*iva|partita\s+iva|c\.?\s*f\.?|codice\s+fiscale|rea\s+[a-z]{2}[\s\-]*\d+)/i;
-const PIVA_NUMBER_RE = /\b(?:IT)?\d{11}\b/i;
+const PIVA_RE = /(p\.?\s*iva|p\.?\s*i\.?\s*[:\-]?\s*(?:it)?\s*\d|partita\s+iva|c\.?\s*f\.?|cod\.?\s*fisc\.?|codice\s+fiscale|vat\s*(?:id|no|number|n\.?)?|rea\s+[a-z]{2}[\s\-]*\d+)/i;
+const PIVA_NUMBER_RE = /\b(?:IT\s?)?\d{11}\b/i;
 const PEC_RE = /[a-z0-9._%+\-]+@(?:pec|legalmail|postecert|arubapec|cert)[a-z0-9.\-]*\.[a-z]{2,}/i;
 const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
 const COPYRIGHT_YEAR_RE = /(?:©|&copy;|copyright|\(c\))\s*(?:20\d{2}\s*[-–/]\s*)?(20\d{2})/gi;
@@ -36,10 +36,15 @@ const CMP_SIGNATURES = {
   Iubenda: ['iubenda.com', 'iubenda_cs', '_iub'],
   Cookiebot: ['cookiebot.com', 'cybotcookiebot'],
   Complianz: ['complianz', 'cmplz-'],
-  CookieYes: ['cookieyes.com', 'cky-'],
+  CookieYes: ['cookieyes.com', 'cky-', 'cookie-law-info', 'wt-cli', 'cli-bar'],
+  MyAgilePrivacy: ['my-agile-privacy', 'map_cookie', 'myagileprivacy'],
+  'Moove GDPR': ['moove-gdpr', 'moove_gdpr'],
+  'Real Cookie Banner': ['real-cookie-banner', 'rcb-'],
+  CookieScript: ['cookie-script.com', 'cookiescript'],
+  PrivacyLab: ['privacylab.it'],
   OneTrust: ['onetrust.com', 'optanon'],
   Usercentrics: ['usercentrics.eu', 'uc-cmp'],
-  CookieNotice: ['cookie-notice', 'cn-accept-cookie'],
+  CookieNotice: ['cookie-notice', 'cn-accept-cookie', 'cookie_notice'],
   'Borlabs Cookie': ['borlabs-cookie'],
   Didomi: ['didomi.io'],
   Quantcast: ['quantcast.mgr.consensu.org'],
@@ -49,8 +54,25 @@ const CMP_SIGNATURES = {
     'cookie_consent',
     'cookieconsent',
     'gdpr-cookie',
+    'eu-cookie-law',
+    'cookie-alert',
+    'ginger-cookie',
+    'av-cookie',
+    'avia-cookie',
+    'tarteaucitron',
+    'klaro',
+    'axeptio',
+    'termly.io',
+    'osano.com',
+    'cookiehub',
+    'shopify-pc__banner',
+    'wix-cookie',
     'accetta tutti i cookie',
-    'accetta cookie'
+    'accetta i cookie',
+    'accetta cookie',
+    'rifiuta tutti i cookie',
+    'preferenze cookie',
+    'impostazioni cookie'
   ]
 };
 
@@ -227,9 +249,17 @@ function extractMetaContent(html, metaName) {
 }
 
 function extractFooterText(html, fullText) {
-  const m = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/i);
-  if (m) return stripTags(m[1]);
-  return fullText.slice(-4000);
+  const parts = [];
+  const re = /<footer\b[^>]*>([\s\S]*?)<\/footer>/gi;
+  let m;
+  while ((m = re.exec(html || '')) !== null) {
+    parts.push(stripTags(m[1]));
+  }
+  const tail = String(fullText || '').slice(-3500);
+  if (parts.length > 0) {
+    return `${parts.join(' ')} ${tail}`.trim();
+  }
+  return String(fullText || '').slice(-4500);
 }
 
 function extractMetaProperty(html, propName) {
@@ -388,18 +418,22 @@ function buildUrlCandidates(targetUrl) {
   const pushUnique = (u) => {
     if (u && !list.includes(u)) list.push(u);
   };
-  pushUnique(targetUrl);
   try {
     const parsed = new URL(targetUrl);
-    const otherProto = parsed.protocol === 'https:' ? 'http:' : 'https:';
-    const toggledProto = `${otherProto}//${parsed.host}${parsed.pathname}${parsed.search}`;
-    pushUnique(toggledProto);
-
+    const suffix = `${parsed.pathname}${parsed.search}`;
     const hasWww = parsed.hostname.toLowerCase().startsWith('www.');
     const altHost = hasWww ? parsed.hostname.slice(4) : `www.${parsed.hostname}`;
-    pushUnique(`https://${altHost}${parsed.pathname}${parsed.search}`);
-    pushUnique(`http://${altHost}${parsed.pathname}${parsed.search}`);
-  } catch {}
+    const portPart = parsed.port && parsed.port !== '80' && parsed.port !== '443' ? `:${parsed.port}` : '';
+
+    // PRIORITÀ ASSOLUTA A HTTPS (anche se Google Places aveva salvato http://!)
+    // Evita falsi "Non sicuro / NO HTTPS" su siti perfettamente funzionanti in HTTPS che non forzano redirect 301 da HTTP.
+    pushUnique(`https://${parsed.hostname}${portPart}${suffix}`);
+    pushUnique(`https://${altHost}${portPart}${suffix}`);
+    pushUnique(`http://${parsed.hostname}${portPart}${suffix}`);
+    pushUnique(`http://${altHost}${portPart}${suffix}`);
+  } catch {
+    pushUnique(targetUrl);
+  }
   return list;
 }
 
@@ -410,8 +444,7 @@ async function resilientFetchHtml(targetUrl) {
   let lastUrl = targetUrl;
   let lastHeaders = {};
 
-  // 1. Tenta sull'URL principale prima con CLEAN_HEADERS (evita blocchi WAF anti-spoofing tipo SiteGround)
-  //    e in fallback con BROWSER_HEADERS (per WAF che richiedono User-Agent browser).
+  // 1. Tenta sempre prima HTTPS (con CLEAN_HEADERS per evitare WAF anti-spoofing, poi BROWSER_HEADERS)
   const headerStrategies = [CLEAN_HEADERS, BROWSER_HEADERS];
 
   for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
@@ -440,8 +473,8 @@ async function resilientFetchHtml(targetUrl) {
     }
   }
 
-  // 2. Fallback Node http/https con rejectUnauthorized: false (gestisce certificati SSL scaduti o catene intermedie incomplete)
-  for (const candidate of candidates.slice(0, 2)) {
+  // 2. Fallback Node http/https con rejectUnauthorized: false (gestisce catene SSL intermedie incomplete tipo Aruba/OVH)
+  for (const candidate of candidates.slice(0, 3)) {
     for (const hdrs of headerStrategies) {
       try {
         const res = await fetchHtmlViaNodeHttp(candidate, 7500, hdrs);
@@ -472,6 +505,75 @@ async function resilientFetchHtml(targetUrl) {
     html: '',
     error: lastError ? lastError.slice(0, 160) : (lastStatus ? `HTTP ${lastStatus}` : 'Connessione fallita')
   };
+}
+
+function certMatchesHostname(cert, hostname) {
+  if (!cert || !hostname) return false;
+  const target = hostname.toLowerCase();
+  const names = [];
+  if (cert.subjectaltname) {
+    for (const entry of String(cert.subjectaltname).split(',')) {
+      const m = entry.trim().match(/^DNS:(.+)$/i);
+      if (m) names.push(m[1].trim().toLowerCase());
+    }
+  }
+  if (cert.subject?.CN) names.push(String(cert.subject.CN).trim().toLowerCase());
+  return names.some((pattern) => {
+    if (pattern === target) return true;
+    if (pattern.startsWith('*.')) {
+      const base = pattern.slice(2);
+      return target.endsWith(`.${base}`) && target.slice(0, -base.length - 1).indexOf('.') === -1;
+    }
+    return false;
+  });
+}
+
+function inspectCertRelaxed(hostname) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      resolve(val);
+    };
+    try {
+      const socket = tls.connect(
+        { host: hostname, port: 443, servername: hostname, timeout: 4000, rejectUnauthorized: false },
+        () => {
+          try {
+            const cert = socket.getPeerCertificate();
+            socket.end();
+            if (!cert || !cert.valid_to) return finish({ ssl_valid: false });
+            const expDate = new Date(cert.valid_to);
+            const startDate = cert.valid_from ? new Date(cert.valid_from) : null;
+            const now = Date.now();
+            const daysLeft = Math.floor((expDate.getTime() - now) / (1000 * 60 * 60 * 24));
+            const isNotYetValid = startDate && startDate.getTime() > now;
+            const isSelfSigned = Boolean(
+              cert.issuer?.CN && cert.subject?.CN && cert.issuer.CN === cert.subject.CN
+            );
+            const hostOk = certMatchesHostname(cert, hostname);
+            const browserOk = daysLeft > 0 && !isNotYetValid && !isSelfSigned && hostOk;
+            finish({
+              ssl_valid: browserOk,
+              ssl_chain_incomplete: browserOk ? true : undefined,
+              ssl_days_left: daysLeft,
+              ssl_expires: expDate.toISOString().slice(0, 10)
+            });
+          } catch {
+            finish({ ssl_valid: false });
+          }
+        }
+      );
+      socket.on('error', () => finish({ ssl_valid: false }));
+      socket.on('timeout', () => {
+        socket.destroy();
+        finish({});
+      });
+    } catch {
+      finish({});
+    }
+  });
 }
 
 export function checkSslExpiry(hostname) {
@@ -506,7 +608,15 @@ export function checkSslExpiry(hostname) {
           }
         }
       );
-      socket.on('error', () => finish({ ssl_valid: false, ssl_days_left: null, ssl_expires: null }));
+      socket.on('error', async (err) => {
+        const code = String(err?.code || '');
+        // Errori di catena intermedia incompleta: i browser (Chrome/Safari) risolvono via AIA e mostrano lucchetto verde valido!
+        if (code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' || code === 'UNABLE_TO_GET_ISSUER_CERT') {
+          const relaxed = await inspectCertRelaxed(hostname);
+          return finish(relaxed);
+        }
+        finish({ ssl_valid: false, ssl_days_left: null, ssl_expires: null, ssl_error: code || undefined });
+      });
       socket.on('timeout', () => {
         socket.destroy();
         finish({});
@@ -557,8 +667,8 @@ function analyzeNormativa({ finalUrl, html, anchors, pageText, footerText, sslVa
     if (PRIVACY_RE.test(combined)) hasPrivacy = true;
     if (COOKIE_POLICY_RE.test(combined)) hasCookiePolicy = true;
   }
-  if (!hasPrivacy && lowerHtml.includes('iubenda.com/privacy-policy')) hasPrivacy = true;
-  if (!hasCookiePolicy && lowerHtml.includes('iubenda.com/privacy-policy')) hasCookiePolicy = true;
+  if (!hasPrivacy && (lowerHtml.includes('iubenda.com/privacy-policy') || lowerHtml.includes('privacylab.it') || lowerHtml.includes('my-agile-privacy'))) hasPrivacy = true;
+  if (!hasCookiePolicy && (lowerHtml.includes('iubenda.com/privacy-policy') || lowerHtml.includes('privacylab.it') || lowerHtml.includes('cookie-policy') || lowerHtml.includes('my-agile-privacy'))) hasCookiePolicy = true;
 
   const detectedCmp = [];
   for (const [name, sigs] of Object.entries(CMP_SIGNATURES)) {
@@ -567,9 +677,12 @@ function analyzeNormativa({ finalUrl, html, anchors, pageText, footerText, sslVa
     }
   }
   const hasCookieBanner = detectedCmp.length > 0;
+  if (!hasCookiePolicy && hasCookieBanner && (detectedCmp.includes('Iubenda') || detectedCmp.includes('Complianz') || detectedCmp.includes('Cookiebot') || detectedCmp.includes('MyAgilePrivacy'))) {
+    hasCookiePolicy = true;
+  }
 
   const hasPivaLabel = PIVA_RE.test(footerText) || PIVA_RE.test(pageText);
-  const hasPivaDigits = PIVA_NUMBER_RE.test(footerText) || PIVA_NUMBER_RE.test(pageText);
+  const hasPivaDigits = PIVA_NUMBER_RE.test(footerText) || PIVA_NUMBER_RE.test(pageText) || /\b(?:IT\s?)?(?:\d[\s.\-]?){11}\b/i.test(footerText);
   const hasPiva = (hasPivaLabel && hasPivaDigits) || (PIVA_RE.test(footerText) && /\d{8,11}/.test(footerText));
   const hasPec = PEC_RE.test(pageText);
 
@@ -737,7 +850,20 @@ function analyzeResponsive({ html }) {
     lowerHtml.includes('wp-block') ||
     lowerHtml.includes('responsive') ||
     lowerHtml.includes('flex-wrap') ||
-    lowerHtml.includes('grid-template');
+    lowerHtml.includes('grid-template') ||
+    lowerHtml.includes('srcset=') ||
+    lowerHtml.includes('<picture') ||
+    lowerHtml.includes('et_pb_') ||
+    lowerHtml.includes('vc_row') ||
+    lowerHtml.includes('avia_') ||
+    lowerHtml.includes('fl-row') ||
+    lowerHtml.includes('wixstatic') ||
+    lowerHtml.includes('squarespace') ||
+    lowerHtml.includes('webflow') ||
+    lowerHtml.includes('shopify') ||
+    /\b(?:col-(?:xs|sm|md|lg|xl)|container-fluid|d-flex|uikit|swiper|slick-|owl-carousel|flatsome|astra|generatepress|kadence|oceanwp|bricks)\b/i.test(lowerHtml);
+
+  const hasExternalStylesheet = /<link[^>]+rel=["'][^"']*stylesheet/i.test(lowerHtml);
 
   const hasFramesetOrTableLayout =
     lowerHtml.includes('<frameset') || (lowerHtml.match(/<table\b/g)?.length || 0) >= 6;
@@ -756,6 +882,9 @@ function analyzeResponsive({ html }) {
 
   if (hasMediaQueries) {
     score += 30;
+  } else if (hasViewport && hasDeviceWidth && hasExternalStylesheet && !hasFramesetOrTableLayout) {
+    // Siti puliti con CSS esterno e meta viewport corretto: non penalizzarli ingiustamente come "non responsive"
+    score += 20;
   } else {
     issues.push('Nessuna regola CSS o framework responsive rilevato nella pagina');
   }
@@ -940,7 +1069,7 @@ export function isPecEmail(email) {
   return PEC_EMAIL_RE.test(String(email || '').trim().toLowerCase());
 }
 
-function sanitizeEmailCandidate(raw) {
+export function sanitizeEmailCandidate(raw) {
   let clean = decodeHtmlEntities(String(raw || ''))
     .trim()
     .toLowerCase();

@@ -546,7 +546,7 @@ export default function OutreachListView({
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{item.businessName}</div>
                         {item.website && (
                           <a
-                            href={item.website.startsWith('http') ? item.website : `https://${item.website}`}
+                            href={item.website.replace(/^http:\/\//i, 'https://').startsWith('https://') ? item.website.replace(/^http:\/\//i, 'https://') : `https://${item.website}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={{ fontSize: '0.71rem', color: 'var(--accent-primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}
