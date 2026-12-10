@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.73.0 — Importazione Automatica Feed Instagram da Google Sheet &amp; Excel (.xlsx)</h4>
+                <ul style={noteUlStyle}>
+                  <li>📊 <strong>Compilazione Automatica da Piano Editoriale (Google Sheet o Excel):</strong> Nuovo pulsante <strong>Importa da Sheet / Sincronizza Sheet</strong> direttamente nel Feed Instagram. Incolla il link Google Sheet condiviso del cliente oppure carica un file <code>.xlsx</code>: GestionAle legge automaticamente calendario settimanale (anche multi-mese / cambio anno) e tabelle classiche, estraendo <strong>immagini incorporate nelle celle</strong>, <strong>date programmate</strong>, <strong>formato (Post / Reel)</strong>, <strong>canali IG</strong>, <strong>stato di approvazione</strong> e <strong>link Drive</strong>!</li>
+                  <li>✨ <strong>Anteprima Interattiva &amp; Copy Flessibile (anche con AI):</strong> Prima di confermare puoi scegliere foglio, filtrare i post IG, invertire Post/Reel, modificare singolarmente i testi e scegliere tra <em>Testo del foglio</em>, <em>Testo + metadati (Topic/Formato/Drive)</em>, <em>Copy vuoto</em> oppure <strong>Genera bozze copy AI</strong> (anche bilingue IT/EN).</li>
+                  <li>🔄 <strong>Link Sheet Salvato, Logo Automatico &amp; 3 Modalità di Sincronizzazione:</strong> Salva il link del Google Sheet direttamente sul feed del cliente per ri-sincronizzare con 1 click, imposta opzionalmente il <strong>logo estratto dal foglio</strong> come foto profilo e scegli se <em>Aggiungere in cima</em>, <em>Aggiornare per data evitando duplicati</em> o <em>Sostituire tutti i post</em>, con compressione automatica delle immagini in JPEG HD.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.72.0 — Ricerca Email con AI Web Search, Fix Analisi HTTPS &amp; Scheda Contatti in Alto</h4>
                 <ul style={noteUlStyle}>
                   <li>🤖 <strong>Ricerca Email AI (stile Google AI Overview):</strong> Il recupero email LWA ora combina la scansione del sito (<em>Contatti / Privacy / Iubenda / Cloudflare</em>) con la <strong>Ricerca Web AI in tempo reale</strong> (OpenAI Web Search già attivo + supporto opzionale Gemini Google Search Grounding), riuscendo a trovare email e contatti anche per attività <strong>senza sito web</strong>, con <strong>solo pagina Facebook</strong> o che non espongono la mail sul sito!</li>

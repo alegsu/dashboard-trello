@@ -516,6 +516,7 @@ model InstagramFeed {
   highlights     String?             @db.Text // JSON array of { id, label, icon, coverUrl }
   bilingual      Boolean             @default(false)
   aiTonePrompt   String?             @db.Text
+  sourceSheetUrl String?             @db.Text
   shareToken     String              @unique @default(cuid())
   shareEnabled   Boolean             @default(true)
   shareMode      String              @default("APPROVE") // VIEW, APPROVE, COLLAB

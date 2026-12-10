@@ -5,10 +5,11 @@ import {
   Sun, Moon, Share2, Copy, Upload, Settings2, Check, X, Trash2,
   ChevronLeft, ChevronRight, Volume2, VolumeX, Play, Sparkles,
   ExternalLink, RefreshCw, Calendar, MessageSquare, CheckCircle2,
-  AlertCircle, Clock, Plus, Image as ImageIcon, Film, Link2, Languages
+  AlertCircle, Clock, Plus, Image as ImageIcon, Film, Link2, Languages, FileSpreadsheet
 } from 'lucide-react';
 import styles from './InstagramFeedView.module.css';
 import { resizeImageToBlob, extractVideoPosterBlobs, uploadIgMedia } from '@/utils/igMediaClient';
+import InstagramSheetImportModal from './InstagramSheetImportModal';
 
 const HIGHLIGHT_ICONS = {
   sparkles: {
@@ -103,6 +104,7 @@ export default function InstagramFeedEditor({
   // Modals
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showSheetImportModal, setShowSheetImportModal] = useState(false);
   const [profileDraft, setProfileDraft] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -1178,6 +1180,16 @@ export default function InstagramFeedEditor({
                 >
                   <Upload size={14} />
                   <span>{uploading ? 'Caricamento…' : 'Carica Foto / Reel'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.btn}
+                  onClick={() => setShowSheetImportModal(true)}
+                  disabled={uploading}
+                  title={feed.sourceSheetUrl ? 'Aggiorna o importa dal Google Sheet collegato / file Excel' : 'Compila automaticamente il feed da Google Sheet o file Excel (.xlsx)'}
+                >
+                  <FileSpreadsheet size={14} style={{ color: '#10b981' }} />
+                  <span>{feed.sourceSheetUrl ? 'Sincronizza Sheet' : 'Importa da Sheet'}</span>
                 </button>
                 <button type="button" className={styles.btn} onClick={openProfileEditor}>
                   <Settings2 size={14} />
@@ -2762,6 +2774,24 @@ export default function InstagramFeedEditor({
           </div>
         );
       })()}
+
+      {/* Sheet / Excel Editorial Plan Import Modal */}
+      {isAgency && showSheetImportModal && feed && (
+        <InstagramSheetImportModal
+          feed={feed}
+          onClose={() => setShowSheetImportModal(false)}
+          onImported={(data) => {
+            if (data?.feed) {
+              setFeed(data.feed);
+              refreshSummaries();
+              const parts = [];
+              if (data.createdCount > 0) parts.push(`${data.createdCount} aggiunti`);
+              if (data.updatedCount > 0) parts.push(`${data.updatedCount} aggiornati`);
+              showToast(`Piano editoriale importato (${parts.join(', ') || 'fatto'})`);
+            }
+          }}
+        />
+      )}
 
       {/* Toast */}
       {toastMsg && <div className={styles.toast}>{toastMsg}</div>}

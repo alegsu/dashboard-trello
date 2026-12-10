@@ -77,6 +77,7 @@ export async function PUT(request, { params }) {
     if (body.followingCount !== undefined) updateData.followingCount = String(body.followingCount);
     if (body.bilingual !== undefined) updateData.bilingual = Boolean(body.bilingual);
     if (body.aiTonePrompt !== undefined) updateData.aiTonePrompt = String(body.aiTonePrompt);
+    if (body.sourceSheetUrl !== undefined) updateData.sourceSheetUrl = String(body.sourceSheetUrl || '').trim() || null;
     if (body.shareEnabled !== undefined) updateData.shareEnabled = Boolean(body.shareEnabled);
     if (body.shareMode !== undefined && ['VIEW', 'APPROVE', 'COLLAB'].includes(body.shareMode)) {
       updateData.shareMode = body.shareMode;

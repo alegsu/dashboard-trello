@@ -126,6 +126,7 @@ export function serializeFeed(feed, { isPublic = false, shareToken = null } = {}
 
   if (!isPublic) {
     base.aiTonePrompt = feed.aiTonePrompt || '';
+    base.sourceSheetUrl = feed.sourceSheetUrl || '';
     base.shareToken = feed.shareToken;
     base.shareEnabled = feed.shareEnabled !== false;
   }
