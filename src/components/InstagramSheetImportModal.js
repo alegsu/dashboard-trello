@@ -35,6 +35,7 @@ export default function InstagramSheetImportModal({
   const [sheetUrl, setSheetUrl] = useState(feed?.sourceSheetUrl || '');
   const [saveSheetUrl, setSaveSheetUrl] = useState(true);
   const [parsing, setParsing] = useState(false);
+  const [parseStatusText, setParseStatusText] = useState('');
   const [parseError, setParseError] = useState('');
 
   // Parsed workbook result
@@ -94,7 +95,47 @@ export default function InstagramSheetImportModal({
     setUseLogoAsAvatar(Boolean(logoObj && !feed?.avatarSrc));
   };
 
-  // 1. Parse Google Sheet via backend API
+  const parseXlsxBufferInBrowser = async (arrayBuffer, { fileName, sourceType, sourceUrl = '' }) => {
+    setParseStatusText('Estrazione post e immagini dal foglio…');
+    const parsed = await parseEditorialXlsx(arrayBuffer, { fileName });
+
+    const makeLocalImg = (img) => {
+      if (!img || !img.bytes) return null;
+      const blob = new Blob([img.bytes], { type: img.mimeType || 'image/png' });
+      const previewUrl = URL.createObjectURL(blob);
+      objectUrlsRef.current.push(previewUrl);
+      return {
+        blob,
+        previewUrl,
+        mimeType: img.mimeType || 'image/png',
+        sizeKB: Math.round(img.bytes.byteLength / 1024)
+      };
+    };
+
+    const logoObj = makeLocalImg(parsed.logoImage);
+    const sheets = parsed.sheets.map((s) => ({
+      ...s,
+      posts: s.posts.map((p) => ({
+        ...p,
+        image: makeLocalImg(p.image)
+      }))
+    }));
+
+    if (sheets.length === 0 || sheets.every((s) => s.posts.length === 0)) {
+      throw new Error('Nessun post rilevato nel foglio. Assicurati che contenga il calendario settimanale o una tabella con colonne Data/Contenuto/Foto.');
+    }
+
+    setParsedData({
+      sourceType,
+      sourceUrl,
+      fileName: fileName || 'Piano Editoriale.xlsx',
+      sheets,
+      logo: logoObj
+    });
+    initializeSelectionFromSheets(sheets, logoObj);
+  };
+
+  // 1. Parse Google Sheet: risolve l'URL diretto CORS (googleusercontent.com) e scarica/estrae nel browser!
   const handleParseGoogleSheet = async (urlOverride = null) => {
     const targetUrl = String(urlOverride ?? sheetUrl).trim();
     if (!targetUrl) {
@@ -102,6 +143,7 @@ export default function InstagramSheetImportModal({
       return;
     }
     setParsing(true);
+    setParseStatusText('Connessione a Google Sheets…');
     setParseError('');
     cleanupObjectUrls();
 
@@ -109,13 +151,73 @@ export default function InstagramSheetImportModal({
       const res = await fetch('/api/ig-feed/import-sheet/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sheetUrl: targetUrl })
+        body: JSON.stringify({ sheetUrl: targetUrl, mode: 'resolve' })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || `Errore lettura Google Sheet (${res.status})`);
       }
 
+      // Strategia 1: Download diretto CORS dal CDN Google -> parsing 100% nel browser (zero limiti e zero 404!)
+      if (data.strategy === 'direct' && data.downloadUrl) {
+        setParseStatusText('Download foglio e immagini da Google…');
+        try {
+          const dlRes = await fetch(data.downloadUrl, { mode: 'cors', credentials: 'omit' });
+          if (!dlRes.ok) throw new Error(`HTTP ${dlRes.status}`);
+          const cd = dlRes.headers.get('content-disposition') || '';
+          let fileName = `GoogleSheet_${(data.sheetId || '').slice(0, 6)}.xlsx`;
+          const utf8M = cd.match(/filename\*=UTF-8''([^;\n]+)/i);
+          const plainM = cd.match(/filename="?([^";\n]+)"?/i);
+          if (utf8M) {
+            try { fileName = decodeURIComponent(utf8M[1].trim()); } catch {}
+          } else if (plainM) {
+            fileName = plainM[1].trim();
+          }
+          const ab = await dlRes.arrayBuffer();
+          await parseXlsxBufferInBrowser(ab, { fileName, sourceType: 'url', sourceUrl: targetUrl });
+          return;
+        } catch (directErr) {
+          console.warn('[IG Sheet] Direct browser download fallback to server:', directErr?.message);
+          // Fallback al parsing lato server se il browser blocca il fetch diretto
+          setParseStatusText('Elaborazione lato server…');
+          const srvRes = await fetch('/api/ig-feed/import-sheet/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sheetUrl: targetUrl, mode: 'server' })
+          });
+          const srvData = await srvRes.json().catch(() => ({}));
+          if (!srvRes.ok) {
+            throw new Error(srvData.error || `Errore lettura Google Sheet (${srvRes.status})`);
+          }
+          if (!srvData.sheets || srvData.sheets.every((s) => s.posts.length === 0)) {
+            throw new Error('Nessun post rilevato nel foglio.');
+          }
+          setParsedData({
+            sourceType: 'url',
+            sourceUrl: targetUrl,
+            fileName: srvData.fileName || 'Google Sheet',
+            sheets: srvData.sheets,
+            logo: srvData.logo || null
+          });
+          initializeSelectionFromSheets(srvData.sheets, srvData.logo);
+          return;
+        }
+      }
+
+      // Strategia 2: File piccolo restituito inline in base64
+      if (data.strategy === 'inline' && data.base64) {
+        const binStr = atob(data.base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        await parseXlsxBufferInBrowser(bytes.buffer, {
+          fileName: data.fileName || 'GoogleSheet.xlsx',
+          sourceType: 'url',
+          sourceUrl: targetUrl
+        });
+        return;
+      }
+
+      // Strategia 3: risposta già parsata dal server
       if (!data.sheets || data.sheets.every((s) => s.posts.length === 0)) {
         throw new Error('Nessun post rilevato nel foglio. Controlla che contenga il calendario settimanale o una tabella con colonne Data/Contenuto/Foto.');
       }
@@ -132,6 +234,7 @@ export default function InstagramSheetImportModal({
       setParseError(err?.message || 'Impossibile leggere il Google Sheet');
     } finally {
       setParsing(false);
+      setParseStatusText('');
     }
   };
 
@@ -144,52 +247,19 @@ export default function InstagramSheetImportModal({
     }
 
     setParsing(true);
+    setParseStatusText('Lettura file Excel…');
     setParseError('');
     cleanupObjectUrls();
 
     try {
       const buf = await file.arrayBuffer();
-      const parsed = await parseEditorialXlsx(buf, { fileName: file.name });
-
-      const makeLocalImg = (img) => {
-        if (!img || !img.bytes) return null;
-        const blob = new Blob([img.bytes], { type: img.mimeType || 'image/png' });
-        const previewUrl = URL.createObjectURL(blob);
-        objectUrlsRef.current.push(previewUrl);
-        return {
-          blob,
-          previewUrl,
-          mimeType: img.mimeType || 'image/png',
-          sizeKB: Math.round(img.bytes.byteLength / 1024)
-        };
-      };
-
-      const logoObj = makeLocalImg(parsed.logoImage);
-      const sheets = parsed.sheets.map((s) => ({
-        ...s,
-        posts: s.posts.map((p) => ({
-          ...p,
-          image: makeLocalImg(p.image)
-        }))
-      }));
-
-      if (sheets.length === 0 || sheets.every((s) => s.posts.length === 0)) {
-        throw new Error('Nessun post rilevato nel file Excel. Assicurati che il foglio contenga il calendario settimanale o una tabella di post.');
-      }
-
-      setParsedData({
-        sourceType: 'file',
-        sourceUrl: '',
-        fileName: file.name,
-        sheets,
-        logo: logoObj
-      });
-      initializeSelectionFromSheets(sheets, logoObj);
+      await parseXlsxBufferInBrowser(buf, { fileName: file.name, sourceType: 'file' });
     } catch (err) {
       console.error('[IG Sheet Local Parse] Error:', err);
       setParseError(err?.message || 'Errore durante la lettura del file .xlsx');
     } finally {
       setParsing(false);
+      setParseStatusText('');
     }
   };
 
@@ -514,7 +584,7 @@ export default function InstagramSheetImportModal({
                       style={{ whiteSpace: 'nowrap' }}
                     >
                       {parsing ? <RefreshCw size={14} className={styles.spin} /> : <FileSpreadsheet size={14} />}
-                      <span>{parsing ? 'Analisi in corso…' : 'Analizza Sheet'}</span>
+                      <span>{parsing ? (parseStatusText || 'Analisi in corso…') : 'Analizza Sheet'}</span>
                     </button>
                   </div>
                 </div>

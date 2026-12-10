@@ -72,11 +72,12 @@ function extractFilenameFromHeader(disposition = '') {
   return plainMatch ? plainMatch[1].trim() : '';
 }
 
-// POST /api/ig-feed/import-sheet/parse - Scarica un Google Sheet pubblico come XLSX ed estrae post + immagini
+// POST /api/ig-feed/import-sheet/parse - Risolve il download diretto CORS del Google Sheet (o parsing server di fallback)
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const sheetUrl = String(body.sheetUrl || '').trim();
+    const mode = body.mode === 'server' ? 'server' : 'resolve';
 
     if (!sheetUrl) {
       return NextResponse.json({ error: 'Inserisci il link del Google Sheet' }, { status: 400 });
@@ -91,6 +92,66 @@ export async function POST(request) {
     }
 
     const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
+
+    // FAST PATH (default): risolvi il redirect 307 di Google verso googleusercontent.com (CORS Access-Control-Allow-Origin: *)
+    // così il browser scarica ed elabora direttamente lo .xlsx + tutte le immagini in memoria senza limiti 4.5MB né /tmp!
+    if (mode === 'resolve') {
+      const hop = await fetch(exportUrl, {
+        cache: 'no-store',
+        redirect: 'manual',
+        headers: { 'User-Agent': 'GestionAle/1.0' }
+      });
+
+      const location = hop.headers.get('location') || '';
+      if (
+        hop.status === 401 ||
+        hop.status === 403 ||
+        location.includes('accounts.google.com') ||
+        location.includes('ServiceLogin')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Il Google Sheet è privato o non accessibile. Imposta la condivisione su "Chiunque abbia il link → Visualizzatore", oppure scaricalo (File → Scarica → Microsoft Excel .xlsx) e caricalo dalla scheda "Carica file .xlsx".'
+          },
+          { status: 403 }
+        );
+      }
+
+      if (hop.status >= 300 && hop.status < 400 && location) {
+        return NextResponse.json({
+          strategy: 'direct',
+          downloadUrl: location,
+          sheetId
+        });
+      }
+
+      // Se Google ha risposto direttamente 200 senza redirect
+      const ct = (hop.headers.get('content-type') || '').toLowerCase();
+      if (hop.ok && !ct.includes('text/html')) {
+        const ab = await hop.arrayBuffer();
+        const buf = Buffer.from(ab);
+        if (buf.length >= 100 && buf.readUInt16LE(0) === 0x4b50 && buf.length <= 3.2 * 1024 * 1024) {
+          const fileName =
+            extractFilenameFromHeader(hop.headers.get('content-disposition') || '') ||
+            `sheet_${sheetId.slice(0, 8)}.xlsx`;
+          return NextResponse.json({
+            strategy: 'inline',
+            fileName,
+            base64: buf.toString('base64')
+          });
+        }
+      }
+
+      if (!hop.ok) {
+        return NextResponse.json(
+          { error: `Impossibile accedere al Google Sheet (HTTP ${hop.status}). Verifica che sia condiviso in lettura.` },
+          { status: 403 }
+        );
+      }
+    }
+
+    // FALLBACK SERVER MODE
     const res = await fetch(exportUrl, {
       cache: 'no-store',
       redirect: 'follow',

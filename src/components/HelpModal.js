@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>⚡ v2.73.1 — Fix Anteprime &amp; Immagini Google Sheet su Vercel (Download Diretto Browser)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🖼️ <strong>Fix Immagini 404 da Google Sheet su Vercel:</strong> Risolto il problema per cui le anteprime delle immagini estratte da Google Sheets restituivano <code>404</code> in produzione serverless. Ora GestionAle risolve il link diretto CORS di Google e scarica/estrae tutte le immagini direttamente nel browser in memoria — zero file temporanei, zero errori 404, anteprime istantanee e upload finale solo delle immagini compresse in JPEG HD!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.73.0 — Importazione Automatica Feed Instagram da Google Sheet &amp; Excel (.xlsx)</h4>
                 <ul style={noteUlStyle}>
                   <li>📊 <strong>Compilazione Automatica da Piano Editoriale (Google Sheet o Excel):</strong> Nuovo pulsante <strong>Importa da Sheet / Sincronizza Sheet</strong> direttamente nel Feed Instagram. Incolla il link Google Sheet condiviso del cliente oppure carica un file <code>.xlsx</code>: GestionAle legge automaticamente calendario settimanale (anche multi-mese / cambio anno) e tabelle classiche, estraendo <strong>immagini incorporate nelle celle</strong>, <strong>date programmate</strong>, <strong>formato (Post / Reel)</strong>, <strong>canali IG</strong>, <strong>stato di approvazione</strong> e <strong>link Drive</strong>!</li>
