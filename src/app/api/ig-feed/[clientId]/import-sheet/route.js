@@ -5,7 +5,7 @@ import { makeDefaultHandle, serializeFeed } from '@/utils/igFeed';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-// POST /api/ig-feed/[clientId]/import-sheet - Salva nel feed i post importati dal piano editoriale
+// POST /api/ig-feed/[clientId]/import-sheet - Salva nel feed (anche a blocchi) i post importati dal piano editoriale
 export async function POST(request, { params }) {
   try {
     const { clientId } = await params;
@@ -13,6 +13,10 @@ export async function POST(request, { params }) {
 
     const mode = ['prepend', 'upsert_by_date', 'replace'].includes(body.mode) ? body.mode : 'prepend';
     const items = Array.isArray(body.posts) ? body.posts.filter((p) => p && p.mediaUrl) : [];
+    const batchIndex = Number.isInteger(body.batchIndex) ? body.batchIndex : 0;
+    const startOrder = Number.isInteger(body.startOrder) ? body.startOrder : 0;
+    const totalPosts = Number.isInteger(body.totalPosts) && body.totalPosts > 0 ? body.totalPosts : items.length;
+    const isFinalBatch = body.isFinalBatch !== false;
     const sourceSheetUrl = body.saveSheetUrl && body.sourceSheetUrl ? String(body.sourceSheetUrl).trim() : null;
     const avatarUrl = body.avatarUrl ? String(body.avatarUrl) : null;
 
@@ -35,56 +39,43 @@ export async function POST(request, { params }) {
       });
     }
 
-    // Aggiorna opzionalmente link Google Sheet salvato e/o avatar logo
-    const feedPatch = {};
-    if (sourceSheetUrl) feedPatch.sourceSheetUrl = sourceSheetUrl;
-    if (avatarUrl) feedPatch.avatarUrl = avatarUrl;
-    if (Object.keys(feedPatch).length > 0) {
-      await prisma.instagramFeed.update({
-        where: { id: feed.id },
-        data: feedPatch
-      });
+    // Solo sul primo batch: aggiorna metadati feed e prepara gli ordini esistenti
+    if (batchIndex === 0) {
+      const feedPatch = {};
+      if (sourceSheetUrl) feedPatch.sourceSheetUrl = sourceSheetUrl;
+      if (avatarUrl) feedPatch.avatarUrl = avatarUrl;
+      if (Object.keys(feedPatch).length > 0) {
+        await prisma.instagramFeed.update({
+          where: { id: feed.id },
+          data: feedPatch
+        });
+      }
+
+      if (mode === 'replace') {
+        await prisma.instagramFeedPost.deleteMany({ where: { feedId: feed.id } });
+      } else {
+        // Sposta tutti i post esistenti oltre il totale dei post in arrivo
+        await prisma.instagramFeedPost.updateMany({
+          where: { feedId: feed.id },
+          data: { order: { increment: totalPosts } }
+        });
+      }
     }
 
     let createdCount = 0;
     let updatedCount = 0;
 
-    if (mode === 'replace') {
-      await prisma.instagramFeedPost.deleteMany({ where: { feedId: feed.id } });
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        await prisma.instagramFeedPost.create({
-          data: {
-            feedId: feed.id,
-            type: item.type === 'reel' ? 'reel' : 'post',
-            showInGrid: item.showInGrid !== false,
-            mediaUrl: String(item.mediaUrl),
-            thumbUrl: item.thumbUrl ? String(item.thumbUrl) : null,
-            posterUrl: item.posterUrl ? String(item.posterUrl) : null,
-            mediaMime: item.mediaMime ? String(item.mediaMime) : 'image/jpeg',
-            caption: item.caption ? String(item.caption) : '',
-            captionEn: item.captionEn ? String(item.captionEn) : '',
-            location: item.location ? String(item.location) : '',
-            scheduledDate: item.scheduledDate ? new Date(`${item.scheduledDate}T12:00:00Z`) : null,
-            approvalStatus: ['DRAFT', 'PENDING', 'APPROVED', 'CHANGES'].includes(item.approvalStatus)
-              ? item.approvalStatus
-              : 'DRAFT',
-            clientNote: item.clientNote ? String(item.clientNote) : '',
-            order: i
-          }
-        });
-        createdCount++;
-      }
-    } else if (mode === 'upsert_by_date') {
+    if (mode === 'upsert_by_date') {
+      // Cerca solo tra i post pre-esistenti (order >= totalPosts) per evitare di sovrascrivere post appena creati in questo import
       const existingPosts = await prisma.instagramFeedPost.findMany({
-        where: { feedId: feed.id },
+        where: { feedId: feed.id, order: { gte: totalPosts } },
         orderBy: [{ order: 'asc' }, { createdAt: 'desc' }]
       });
 
       const usedExistingIds = new Set();
-      const newItems = [];
 
-      for (const item of items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
         const targetDate = item.scheduledDate || '';
         const match = targetDate
           ? existingPosts.find((ep) => {
@@ -113,18 +104,6 @@ export async function POST(request, { params }) {
           });
           updatedCount++;
         } else {
-          newItems.push(item);
-        }
-      }
-
-      if (newItems.length > 0) {
-        await prisma.instagramFeedPost.updateMany({
-          where: { feedId: feed.id },
-          data: { order: { increment: newItems.length } }
-        });
-
-        for (let i = 0; i < newItems.length; i++) {
-          const item = newItems[i];
           await prisma.instagramFeedPost.create({
             data: {
               feedId: feed.id,
@@ -142,19 +121,14 @@ export async function POST(request, { params }) {
                 ? item.approvalStatus
                 : 'DRAFT',
               clientNote: item.clientNote ? String(item.clientNote) : '',
-              order: i
+              order: startOrder + i
             }
           });
           createdCount++;
         }
       }
     } else {
-      // prepend
-      await prisma.instagramFeedPost.updateMany({
-        where: { feedId: feed.id },
-        data: { order: { increment: items.length } }
-      });
-
+      // 'replace' o 'prepend'
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         await prisma.instagramFeedPost.create({
@@ -174,12 +148,34 @@ export async function POST(request, { params }) {
               ? item.approvalStatus
               : 'DRAFT',
             clientNote: item.clientNote ? String(item.clientNote) : '',
-            order: i
+            order: startOrder + i
           }
         });
         createdCount++;
       }
     }
+
+    if (!isFinalBatch) {
+      return NextResponse.json({
+        ok: true,
+        createdCount,
+        updatedCount
+      });
+    }
+
+    // Sul batch finale: normalizza gli indici order (0..N-1) e restituisci il feed completo
+    const allPosts = await prisma.instagramFeedPost.findMany({
+      where: { feedId: feed.id },
+      orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
+      select: { id: true, order: true }
+    });
+    await Promise.all(
+      allPosts.map((p, idx) =>
+        p.order !== idx
+          ? prisma.instagramFeedPost.update({ where: { id: p.id }, data: { order: idx } })
+          : Promise.resolve()
+      )
+    );
 
     const updatedFeed = await prisma.instagramFeed.findUnique({
       where: { id: feed.id },

@@ -379,8 +379,8 @@ export default function InstagramSheetImportModal({
       if (!rawBlob) throw new Error('Blob immagine non disponibile');
 
       const [mediaBlob, thumbBlob] = await Promise.all([
-        resizeImageToBlob(rawBlob, 1440, 0.85),
-        resizeImageToBlob(rawBlob, 420, 0.78)
+        resizeImageToBlob(rawBlob, 1200, 0.82),
+        resizeImageToBlob(rawBlob, 420, 0.76)
       ]);
 
       const [mediaUp, thumbUp] = await Promise.all([
@@ -483,25 +483,55 @@ export default function InstagramSheetImportModal({
         );
       }
 
-      setImportProgress('Salvataggio nel Feed Instagram…');
-      const res = await fetch(`/api/ig-feed/${feed.clientId}/import-sheet`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: importMode,
-          posts: readyPosts.filter(Boolean),
-          sourceSheetUrl: parsedData.sourceType === 'url' ? parsedData.sourceUrl : '',
-          saveSheetUrl: parsedData.sourceType === 'url' && saveSheetUrl,
-          avatarUrl
-        })
-      });
+      // Salva nel database a piccoli blocchi da 3 post per volta (evita qualsiasi limite di payload HTTP su Vercel!)
+      const finalList = readyPosts.filter(Boolean);
+      const SAVE_BATCH_SIZE = 3;
+      let totalCreated = 0;
+      let totalUpdated = 0;
+      let finalFeed = null;
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Errore salvataggio post importati');
+      for (let i = 0; i < finalList.length; i += SAVE_BATCH_SIZE) {
+        const batchPosts = finalList.slice(i, i + SAVE_BATCH_SIZE);
+        const batchIndex = Math.floor(i / SAVE_BATCH_SIZE);
+        const isFinalBatch = i + SAVE_BATCH_SIZE >= finalList.length;
+
+        setImportProgress(`Salvataggio nel Feed Instagram (${Math.min(i + batchPosts.length, finalList.length)}/${finalList.length})…`);
+
+        const res = await fetch(`/api/ig-feed/${feed.clientId}/import-sheet`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: importMode,
+            posts: batchPosts,
+            batchIndex,
+            startOrder: i,
+            totalPosts: finalList.length,
+            isFinalBatch,
+            sourceSheetUrl: batchIndex === 0 && parsedData.sourceType === 'url' ? parsedData.sourceUrl : '',
+            saveSheetUrl: batchIndex === 0 && parsedData.sourceType === 'url' && saveSheetUrl,
+            avatarUrl: batchIndex === 0 ? avatarUrl : null
+          })
+        });
+
+        const rawText = await res.text();
+        let data = {};
+        try { data = JSON.parse(rawText); } catch {}
+
+        if (!res.ok) {
+          const detail = data.error || rawText.slice(0, 140) || `HTTP ${res.status}`;
+          throw new Error(`Errore salvataggio post importati (${res.status}): ${detail}`);
+        }
+
+        totalCreated += data.createdCount || 0;
+        totalUpdated += data.updatedCount || 0;
+        if (data.feed) finalFeed = data.feed;
       }
 
-      onImported?.(data);
+      onImported?.({
+        feed: finalFeed,
+        createdCount: totalCreated,
+        updatedCount: totalUpdated
+      });
       onClose?.();
     } catch (err) {
       setParseError(err?.message || 'Errore durante l’importazione nel feed');

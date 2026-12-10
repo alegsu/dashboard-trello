@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>⚡ v2.73.2 — Fix Salvataggio Multi-Post da Google Sheet (Salvataggio a Blocchi)</h4>
+                <ul style={noteUlStyle}>
+                  <li>📦 <strong>Salvataggio a Blocchi nel Feed Instagram:</strong> L&apos;importazione dal Piano Editoriale salva ora i post in piccoli batch da 3 per richiesta (con barra di avanzamento), evitando il limite di payload HTTP di Vercel (4.5 MB) quando si importano decine di post contemporaneamente.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>⚡ v2.73.1 — Fix Anteprime &amp; Immagini Google Sheet su Vercel (Download Diretto Browser)</h4>
                 <ul style={noteUlStyle}>
                   <li>🖼️ <strong>Fix Immagini 404 da Google Sheet su Vercel:</strong> Risolto il problema per cui le anteprime delle immagini estratte da Google Sheets restituivano <code>404</code> in produzione serverless. Ora GestionAle risolve il link diretto CORS di Google e scarica/estrae tutte le immagini direttamente nel browser in memoria — zero file temporanei, zero errori 404, anteprime istantanee e upload finale solo delle immagini compresse in JPEG HD!</li>
