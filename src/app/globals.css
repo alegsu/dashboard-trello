@@ -217,3 +217,10 @@ select {
 
 .header-row-scroll::-webkit-scrollbar { display: none; }
 .header-row-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+
+@media print {
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

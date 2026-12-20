@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🔧 v2.74.1 — Fix Scroll &amp; Stampa Verbale + Logo Integro nel Portale Approvazione</h4>
+                <ul style={noteUlStyle}>
+                  <li>📜 <strong>Scroll fluido su tutto il Portale Cliente:</strong> Abilitato lo scorrimento verticale interno (<code>100dvh</code> con barra di avanzamento fissa in alto) superando l&apos;<code>overflow: hidden</code> globale della dashboard, più stampa PDF completa di tutti i contenuti.</li>
+                  <li>🏷️ <strong>Logo cliente mai tagliato:</strong> Adattato il contenitore logo nell&apos;intestazione in modalità <code>contain</code> così anche i loghi orizzontali si vedono per intero.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🔒 v2.74.0 — Portale Approvazione Cliente Blindata con Data, Ora e Blocco Definitivo</h4>
                 <ul style={noteUlStyle}>
                   <li>🛡️ <strong>Portale Approvazione Dedicato (senza Feed Instagram):</strong> Il link condiviso col cliente ora apre un portale professionale dedicato alla revisione contenuto per contenuto (con barra di avanzamento, filtri <em>Da approvare / Approvati / Modifiche</em> e anteprima media ingrandibile), mentre la griglia Instagram resta strumento interno dell&apos;agenzia.</li>

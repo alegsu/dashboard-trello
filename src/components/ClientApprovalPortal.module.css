@@ -20,7 +20,11 @@
   --ap-danger: #dc2626;
   --ap-danger-bg: #fef2f2;
 
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   background: var(--ap-bg);
   color: var(--ap-ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -84,24 +88,28 @@
 }
 
 .brandAvatar {
-  width: 46px;
+  min-width: 46px;
+  max-width: 120px;
   height: 46px;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--ap-line);
-  background: var(--ap-soft);
+  background: #ffffff;
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 18px;
-  color: var(--ap-ink);
+  color: #0f172a;
   flex: none;
+  padding: 4px 6px;
 }
 
 .brandAvatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
 }
 
 .brandTitle {
@@ -815,6 +823,11 @@
 }
 
 @media print {
+  .shell {
+    height: auto !important;
+    overflow: visible !important;
+    padding-bottom: 0 !important;
+  }
   .topBar {
     position: static;
     box-shadow: none;
