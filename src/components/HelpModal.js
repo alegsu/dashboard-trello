@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🔔 v2.76.0 — Salvataggio Automatico Note Cliente, Contatore Non Lette &amp; Assegnazione Collaboratori</h4>
+                <ul style={noteUlStyle}>
+                  <li>✍️ <strong>Salvataggio Automatico Note Cliente (zero note perse!):</strong> Nel portale cliente ogni nota scritta viene ora salvata automaticamente in tempo reale (anche senza premere <em>Richiedi Modifiche</em>) con conferma visiva <em>✓ Nota salvata automaticamente</em>, venendo subito contrassegnata come <strong>non letta</strong> lato agenzia.</li>
+                  <li>🔴 <strong>Contatore Note/Modifiche Non Lette + Segna Letta / Da Leggere:</strong> Badge rosso live su <strong>📅 Social</strong>, <strong>📋 Piano Editoriale</strong>, nel selettore clienti e su ogni scheda, con filtro dedicato <strong>🔴 Note da leggere</strong> e pulsante 1-click per segnare una nota come <em>letta</em> o rimetterla <em>da leggere</em>.</li>
+                  <li>👤 <strong>Assegnazione Note a Collaboratori, Notifiche &amp; &quot;La Mia Giornata&quot;:</strong> Come per le schede Kanban, ogni nota/modifica del cliente può ora essere assegnata a un membro del team (dal Piano Editoriale, dal Calendario Multi-Cliente o dalla Griglia IG): il collaboratore riceve subito la <strong>notifica in-app + email</strong> con link diretto al cliente e vede tutte le note assegnate nella sua schermata <strong>🎯 La Mia Giornata</strong>.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛡️ v2.75.2 — Isolamento Rigido Clienti ShinyUp / Daphlab dal Selettore Agenzia in Alto</h4>
                 <ul style={noteUlStyle}>
                   <li>🏢 <strong>Separazione Totale per Agenzia (anche a livello API):</strong> I clienti <strong>ShinyUp</strong> non compaiono più in <strong>Daphlab</strong> e viceversa in <em>Piano Editoriale</em>, <em>Feed Instagram</em> e <em>Calendario Multi-Cliente</em>. Rimossi tutti gli switch interni: per cambiare agenzia si usa esclusivamente il selettore bacheca/agenzia in alto a destra (accessibile solo ai collaboratori abilitati su entrambe le realtà).</li>

@@ -1,7 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, CheckCircle, AlertTriangle, CheckSquare } from 'lucide-react';
-export default function MyTasksView({ cards, currentUser, clients, boards, allMembers, onCardUpdate, lists, onRefresh, onCardClick }) {
+import React, { useState, useEffect, useCallback } from 'react';
+import { Calendar, Clock, CheckCircle, AlertTriangle, CheckSquare, MessageSquare, ClipboardList } from 'lucide-react';
+export default function MyTasksView({ cards, currentUser, clients, boards, allMembers, onCardUpdate, lists, onRefresh, onCardClick, activeAgency = 'ShinyUp', onOpenEditorialPlanner, onNotesCountChanged }) {
   const [socialPosts, setSocialPosts] = useState([]);
+  const [assignedIgNotes, setAssignedIgNotes] = useState([]);
+
+  const fetchAssignedIgNotes = useCallback(async () => {
+    if (!currentUser?.id) return;
+    try {
+      const res = await fetch(`/api/ig-feed/notes?brand=${encodeURIComponent(activeAgency)}&assigneeId=${encodeURIComponent(currentUser.id)}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setAssignedIgNotes(Array.isArray(data.assignedItems) ? data.assignedItems : []);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }, [currentUser, activeAgency]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -16,7 +30,21 @@ export default function MyTasksView({ cards, currentUser, clients, boards, allMe
         }
       })
       .catch(err => console.error(err));
-  }, [currentUser]);
+    fetchAssignedIgNotes();
+  }, [currentUser, fetchAssignedIgNotes]);
+
+  const toggleIgNoteRead = async (item) => {
+    const nextUnread = !item.clientNoteUnread;
+    setAssignedIgNotes(prev => prev.map(x => x.id === item.id ? { ...x, clientNoteUnread: nextUnread } : x));
+    try {
+      await fetch(`/api/ig-feed/posts/${item.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientNoteUnread: nextUnread })
+      });
+      onNotesCountChanged?.();
+    } catch {}
+  };
 
   if (!currentUser) return <div>Caricamento...</div>;
 
@@ -159,7 +187,105 @@ export default function MyTasksView({ cards, currentUser, clients, boards, allMe
         <p style={{ color: 'var(--text-secondary)' }}>Ecco le tue priorità, ordinate per scadenza. Concentrati su ciò che conta.</p>
       </div>
 
-      {myCards.length === 0 ? (
+      {/* Note & Modifiche Social assegnate all'utente */}
+      {assignedIgNotes.length > 0 && (
+        <div style={{ marginBottom: '2rem' }}>
+          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#f59e0b', borderBottom: '2px solid #f59e0b', paddingBottom: '0.5rem' }}>
+            <MessageSquare size={20} /> Note &amp; Modifiche Piano Editoriale ({activeAgency})
+            <span style={{ background: '#f59e0b', color: '#0f172a', padding: '0.1rem 0.55rem', borderRadius: '12px', fontSize: '0.8rem', marginLeft: 'auto', fontWeight: 800 }}>
+              {assignedIgNotes.length}
+            </span>
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
+            {assignedIgNotes.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  background: item.clientNoteUnread ? 'rgba(239, 68, 68, 0.08)' : 'var(--bg-glass)',
+                  border: item.clientNoteUnread ? '1.5px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
+                  borderLeft: `4px solid ${item.clientColor || '#f59e0b'}`,
+                  borderRadius: '10px',
+                  padding: '0.9rem 1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.9rem',
+                  flexWrap: 'wrap'
+                }}
+              >
+                {item.thumbSrc && (
+                  <img
+                    src={item.thumbSrc}
+                    alt=""
+                    style={{ width: 48, height: 60, borderRadius: 7, objectFit: 'cover', flex: 'none' }}
+                  />
+                )}
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 4 }}>
+                    <strong style={{ color: 'var(--text-primary)', textTransform: 'uppercase' }}>{item.clientName}</strong>
+                    <span>•</span>
+                    <span>{item.scheduledDate || 'Senza data'}</span>
+                    <span>•</span>
+                    <span>{item.formatLabel}</span>
+                    {item.clientNoteUnread ? (
+                      <span style={{ background: 'rgba(239,68,68,0.22)', color: '#fca5a5', padding: '1px 7px', borderRadius: 999, fontWeight: 800 }}>
+                        🔴 Da leggere
+                      </span>
+                    ) : (
+                      <span style={{ background: 'rgba(16,185,129,0.16)', color: '#34d399', padding: '1px 7px', borderRadius: 999, fontWeight: 700 }}>
+                        ✓ Letta
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.92rem', color: 'var(--text-primary)', fontWeight: 600, whiteSpace: 'pre-wrap' }}>
+                    {item.clientNote || item.caption || '(Contenuto assegnato)'}
+                  </div>
+                </div>
+                <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => toggleIgNoteRead(item)}
+                    style={{
+                      padding: '0.4rem 0.75rem',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-primary)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {item.clientNoteUnread ? '✓ Segna letta' : '📩 Da leggere'}
+                  </button>
+                  {onOpenEditorialPlanner && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenEditorialPlanner(item.clientId)}
+                      style={{
+                        padding: '0.4rem 0.8rem',
+                        borderRadius: 8,
+                        border: '1px solid var(--accent-primary)',
+                        background: 'var(--accent-primary)',
+                        color: '#0f172a',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5
+                      }}
+                    >
+                      <ClipboardList size={14} /> Apri Piano Editoriale
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {myCards.length === 0 && assignedIgNotes.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '4rem', background: 'var(--bg-glass)', borderRadius: '12px', border: '1px dashed var(--border-color)' }}>
           <CheckCircle size={48} color="var(--status-success)" style={{ marginBottom: '1rem' }} />
           <h3 style={{ margin: 0 }}>Tutto completato!</h3>

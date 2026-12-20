@@ -39,6 +39,7 @@ model User {
   completedTasks ChecklistItem[] @relation("ChecklistItemCompletedBy")
   leads          Lead[]          @relation("LeadAssignees")
   opportunities  Opportunity[]   @relation("OpportunitySpottedBy")
+  assignedIgNotes InstagramFeedPost[] @relation("IgNoteAssignee")
   
   // Accessi
   hasCrmAccess         Boolean @default(false)
@@ -554,9 +555,13 @@ model InstagramFeedPost {
   approvedAt     DateTime?     // Data e ora esatta di approvazione
   approvedBy     String?       // Nome/riferimento di chi ha confermato
   approvalIp     String?       // Indirizzo IP registrato alla conferma
-  approvalLog    String?       @db.Text // JSON array [{ at, action, actor, note }]
-  clientNote     String        @default("") @db.Text
-  order          Int           @default(0)
+  approvalLog         String?       @db.Text // JSON array [{ at, action, actor, note }]
+  clientNote          String        @default("") @db.Text
+  clientNoteUnread    Boolean       @default(false) // true = nota/modifica cliente ancora da leggere
+  clientNoteUpdatedAt DateTime?     // Data/ora ultima nota scritta dal cliente
+  noteAssigneeId      String?       // Collaboratore assegnato a gestire la nota/modifica
+  noteAssignee        User?         @relation("IgNoteAssignee", fields: [noteAssigneeId], references: [id], onDelete: SetNull)
+  order               Int           @default(0)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

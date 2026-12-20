@@ -17,7 +17,7 @@ export async function GET(request) {
         client: { select: { id: true, name: true, color: true, status: true, agencyBrand: true } },
         _count: { select: { posts: true } },
         posts: {
-          select: { approvalStatus: true }
+          select: { approvalStatus: true, clientNoteUnread: true }
         }
       },
       orderBy: { updatedAt: 'desc' }
@@ -28,6 +28,7 @@ export async function GET(request) {
       const approved = f.posts.filter(p => p.approvalStatus === 'APPROVED').length;
       const changes = f.posts.filter(p => p.approvalStatus === 'CHANGES').length;
       const pending = f.posts.filter(p => p.approvalStatus === 'PENDING').length;
+      const unreadNotesCount = f.posts.filter(p => p.clientNoteUnread).length;
       return {
         id: f.id,
         clientId: f.clientId,
@@ -42,6 +43,7 @@ export async function GET(request) {
         approvedCount: approved,
         changesCount: changes,
         pendingCount: pending,
+        unreadNotesCount,
         shareToken: f.shareToken,
         shareEnabled: f.shareEnabled,
         shareMode: f.shareMode,

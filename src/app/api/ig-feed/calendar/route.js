@@ -30,6 +30,7 @@ export async function GET(request) {
         ...(validBrand ? { feed: { client: { agencyBrand: validBrand } } } : {})
       },
       include: {
+        noteAssignee: { select: { id: true, name: true, email: true } },
         feed: {
           select: {
             id: true,
@@ -94,6 +95,10 @@ export async function GET(request) {
         approvedAt: p.approvedAt ? new Date(p.approvedAt).toISOString() : null,
         approvedBy: p.approvedBy || '',
         clientNote: p.clientNote || '',
+        clientNoteUnread: Boolean(p.clientNoteUnread),
+        clientNoteUpdatedAt: p.clientNoteUpdatedAt ? new Date(p.clientNoteUpdatedAt).toISOString() : null,
+        noteAssigneeId: p.noteAssigneeId || null,
+        noteAssignee: p.noteAssignee || null,
         publishStatus: p.publishStatus || 'DRAFT'
       };
     });

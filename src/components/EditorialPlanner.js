@@ -77,10 +77,13 @@ function formatMonthLabel(monthKey) {
 
 export default function EditorialPlanner({
   clients = [],
+  members = [],
+  currentUser = null,
   activeAgency = 'ShinyUp',
   initialClientId = '',
   onClientChange,
-  onOpenIgFeed
+  onOpenIgFeed,
+  onNotesCountChanged
 }) {
   const [feedSummaries, setFeedSummaries] = useState([]);
   const [selectedClientId, setSelectedClientId] = useState(initialClientId || '');
@@ -217,6 +220,8 @@ export default function EditorialPlanner({
       if (statusFilter === 'draft' && (p.approvalStatus !== 'DRAFT' || p.publishStatus === 'PUBLISHED' || p.publishStatus === 'SCHEDULED')) return false;
       if (statusFilter === 'scheduled' && p.publishStatus !== 'SCHEDULED') return false;
       if (statusFilter === 'published' && p.publishStatus !== 'PUBLISHED') return false;
+      if (statusFilter === 'unread_notes' && !p.clientNoteUnread) return false;
+      if (statusFilter === 'assigned_me' && (!currentUser || p.noteAssigneeId !== currentUser.id)) return false;
       if (q) {
         const hay = `${p.caption} ${p.captionEn} ${p.topic} ${p.objective} ${p.formatLabel} ${p.channels} ${p.storiesNote} ${p.internalNote} ${p.clientNote}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -227,7 +232,7 @@ export default function EditorialPlanner({
 
   // Stats
   const stats = useMemo(() => {
-    let draft = 0, pending = 0, approved = 0, changes = 0, scheduled = 0, published = 0;
+    let draft = 0, pending = 0, approved = 0, changes = 0, scheduled = 0, published = 0, unreadNotes = 0, assignedToMe = 0;
     for (const p of allPosts) {
       if (monthFilter !== 'ALL' && (!p.scheduledDate || !p.scheduledDate.startsWith(monthFilter))) continue;
       if (p.approvalStatus === 'APPROVED') approved++;
@@ -236,10 +241,12 @@ export default function EditorialPlanner({
       else draft++;
       if (p.publishStatus === 'SCHEDULED') scheduled++;
       if (p.publishStatus === 'PUBLISHED') published++;
+      if (p.clientNoteUnread) unreadNotes++;
+      if (currentUser && p.noteAssigneeId === currentUser.id) assignedToMe++;
     }
     const total = draft + pending + approved + changes;
-    return { total, draft, pending, approved, changes, scheduled, published };
-  }, [allPosts, monthFilter]);
+    return { total, draft, pending, approved, changes, scheduled, published, unreadNotes, assignedToMe };
+  }, [allPosts, monthFilter, currentUser]);
 
   // Patch single post helper
   const patchPost = async (postId, patch, toastText = null) => {
@@ -254,7 +261,10 @@ export default function EditorialPlanner({
       const res = await fetch(`/api/ig-feed/posts/${postId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
+        body: JSON.stringify({
+          ...patch,
+          ...(currentUser?.id ? { authorId: currentUser.id } : {})
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.post) {
@@ -267,6 +277,10 @@ export default function EditorialPlanner({
         });
         if (editingPostId === postId) {
           setDrawerDraft((prev) => (prev ? { ...prev, ...data.post } : prev));
+        }
+        if (patch.clientNoteUnread !== undefined || patch.noteAssigneeId !== undefined) {
+          refreshSummaries();
+          onNotesCountChanged?.();
         }
         if (toastText) showToast(toastText);
       }
@@ -603,9 +617,10 @@ export default function EditorialPlanner({
             <option value="">-- Seleziona Cliente --</option>
             {activeClients.map((c) => {
               const s = feedSummaries.find((x) => x.clientId === c.id);
+              const unreadSuffix = s?.unreadNotesCount ? ` · 🔴 ${s.unreadNotesCount} note` : '';
               return (
                 <option key={c.id} value={c.id}>
-                  {s?.postsCount ? '📋 ' : ''}{c.name}{s?.postsCount ? ` (${s.postsCount})` : ''}
+                  {s?.postsCount ? '📋 ' : ''}{c.name}{s?.postsCount ? ` (${s.postsCount})` : ''}{unreadSuffix}
                 </option>
               );
             })}
@@ -698,6 +713,8 @@ export default function EditorialPlanner({
             <div className={styles.kpiPills}>
               {[
                 { id: 'all', label: `Tutti (${stats.total})` },
+                { id: 'unread_notes', label: `🔴 Note da leggere (${stats.unreadNotes})`, highlight: stats.unreadNotes > 0 },
+                ...(currentUser ? [{ id: 'assigned_me', label: `👤 Assegnate a me (${stats.assignedToMe})` }] : []),
                 { id: 'draft', label: `📝 Bozze (${stats.draft})` },
                 { id: 'pending', label: `⏳ Da confermare (${stats.pending})` },
                 { id: 'approved', label: `✅ Confermati (${stats.approved})` },
@@ -709,6 +726,11 @@ export default function EditorialPlanner({
                   key={k.id}
                   type="button"
                   className={`${styles.kpiPill} ${statusFilter === k.id ? styles.kpiPillActive : ''}`}
+                  style={
+                    k.highlight && statusFilter !== k.id
+                      ? { borderColor: '#ef4444', background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5', fontWeight: 700 }
+                      : undefined
+                  }
                   onClick={() => setStatusFilter(k.id)}
                 >
                   {k.label}
@@ -900,7 +922,41 @@ export default function EditorialPlanner({
                               {p.isAdv && <span className={`${styles.miniTag} ${styles.miniTagAdv}`}><Megaphone size={10} /> ADV</span>}
                               {p.storiesNote && <span className={styles.miniTag}>📱 Stories</span>}
                               {p.internalNote && <span className={`${styles.miniTag} ${styles.miniTagNote}`}><StickyNote size={10} /> Note team</span>}
-                              {p.clientNote && <span className={`${styles.miniTag} ${styles.miniTagClientNote}`}><MessageSquare size={10} /> Nota cliente</span>}
+                              {p.clientNoteUnread ? (
+                                <button
+                                  type="button"
+                                  className={styles.miniTag}
+                                  style={{ background: 'rgba(239, 68, 68, 0.22)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.5)', cursor: 'pointer' }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    patchPost(p.id, { clientNoteUnread: false }, 'Nota segnata come letta ✓');
+                                  }}
+                                  title="Clicca per segnare la nota cliente come letta"
+                                >
+                                  🔴 Da leggere · Segna letta
+                                </button>
+                              ) : p.clientNote ? (
+                                <button
+                                  type="button"
+                                  className={`${styles.miniTag} ${styles.miniTagClientNote}`}
+                                  style={{ border: 'none', cursor: 'pointer' }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    patchPost(p.id, { clientNoteUnread: true }, 'Nota segnata come da leggere 📩');
+                                  }}
+                                  title="Nota già letta — clicca per risegnarla da leggere"
+                                >
+                                  <MessageSquare size={10} /> Nota letta (risegna)
+                                </button>
+                              ) : null}
+                              {p.noteAssignee && (
+                                <span
+                                  className={styles.miniTag}
+                                  style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd', border: '1px solid rgba(59, 130, 246, 0.4)' }}
+                                >
+                                  👤 {p.noteAssignee.name}
+                                </span>
+                              )}
                               {p.driveUrl && (
                                 <a
                                   href={p.driveUrl}
@@ -1312,7 +1368,83 @@ export default function EditorialPlanner({
                   />
                 </div>
 
-                {drawerDraft.approvalLocked ? (
+                {/* Stato Lettura & Assegnazione Nota/Modifica Cliente */}
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 9,
+                    background: drawerDraft.clientNoteUnread ? 'rgba(239, 68, 68, 0.1)' : 'var(--bg-secondary)',
+                    border: drawerDraft.clientNoteUnread ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-color)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: drawerDraft.clientNoteUnread ? '#fca5a5' : 'var(--text-primary)' }}>
+                      {drawerDraft.clientNoteUnread ? '🔴 Nota / modifica cliente DA LEGGERE' : '💬 Nota / modifica cliente'}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                      onClick={() => {
+                        const nextUnread = !drawerDraft.clientNoteUnread;
+                        setDrawerDraft((prev) => ({ ...prev, clientNoteUnread: nextUnread }));
+                        patchPost(
+                          editingPostId,
+                          { clientNoteUnread: nextUnread },
+                          nextUnread ? 'Segnata come da leggere 📩' : 'Segnata come letta ✓'
+                        );
+                      }}
+                    >
+                      {drawerDraft.clientNoteUnread ? '✓ Segna come letta' : '📩 Segna come da leggere'}
+                    </button>
+                  </div>
+
+                  {drawerDraft.clientNoteUpdatedAt && (
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      Aggiornata dal cliente il {formatItalianDateTime(drawerDraft.clientNoteUpdatedAt)}
+                    </div>
+                  )}
+
+                  <textarea
+                    className={styles.textarea}
+                    rows={2}
+                    value={drawerDraft.clientNote || ''}
+                    onChange={(e) => setDrawerDraft((prev) => ({ ...prev, clientNote: e.target.value }))}
+                    placeholder="Eventuali richieste o note scritte dal cliente dal portale…"
+                  />
+
+                  <div className={styles.field}>
+                    <label>👤 Assegna questa nota / modifica a un collaboratore (invia notifica + appare in &ldquo;La Mia Giornata&rdquo;)</label>
+                    <select
+                      className={styles.input}
+                      value={drawerDraft.noteAssigneeId || ''}
+                      onChange={(e) => {
+                        const nextUid = e.target.value || null;
+                        const assignedUser = members.find((m) => m.id === nextUid) || null;
+                        setDrawerDraft((prev) => ({
+                          ...prev,
+                          noteAssigneeId: nextUid,
+                          noteAssignee: assignedUser ? { id: assignedUser.id, name: assignedUser.name, email: assignedUser.email } : null
+                        }));
+                        patchPost(
+                          editingPostId,
+                          { noteAssigneeId: nextUid },
+                          assignedUser ? `Nota assegnata a ${assignedUser.name} (notifica inviata)` : 'Assegnazione rimossa'
+                        );
+                      }}
+                    >
+                      <option value="">— Nessun collaboratore assegnato —</option>
+                      {members.map((m) => (
+                        <option key={m.id} value={m.id}>{m.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {drawerDraft.approvalLocked && (
                   <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.4)', fontSize: 12 }}>
                     <div style={{ fontWeight: 700, color: '#34d399', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <span>✓ Approvato dal cliente {drawerDraft.approvedAt ? `il ${formatItalianDateTime(drawerDraft.approvedAt)}` : ''}</span>
@@ -1330,17 +1462,6 @@ export default function EditorialPlanner({
                       </button>
                     </div>
                     {drawerDraft.approvedBy && <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>Referente: {drawerDraft.approvedBy}</div>}
-                  </div>
-                ) : (
-                  <div className={styles.field}>
-                    <label>Nota del cliente</label>
-                    <textarea
-                      className={styles.textarea}
-                      rows={2}
-                      value={drawerDraft.clientNote || ''}
-                      onChange={(e) => setDrawerDraft((prev) => ({ ...prev, clientNote: e.target.value }))}
-                      placeholder="Eventuali richieste lasciate dal cliente dal portale…"
-                    />
                   </div>
                 )}
               </div>

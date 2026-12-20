@@ -21,7 +21,10 @@ export async function GET(request, { params }) {
       where: { clientId },
       include: {
         client: { select: { id: true, name: true, agencyBrand: true } },
-        posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
+        posts: {
+          orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
+          include: { noteAssignee: { select: { id: true, name: true, email: true } } }
+        }
       }
     });
 

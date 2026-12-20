@@ -81,7 +81,7 @@ export function getCalendarStatusBadge(item) {
   };
 }
 
-export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp', users = [], onOpenPlanner }) {
+export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp', users = [], currentUser = null, onOpenPlanner, onNotesCountChanged }) {
   const [viewMode, setViewMode] = useState('monthly'); // 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [items, setItems] = useState([]);
@@ -271,7 +271,10 @@ export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp',
       const res = await fetch(`/api/ig-feed/posts/${postId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
+        body: JSON.stringify({
+          ...patch,
+          ...(currentUser?.id ? { authorId: currentUser.id } : {})
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.post) {
@@ -280,10 +283,16 @@ export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp',
           approvalLocked: data.post.approvalLocked,
           approvedAt: data.post.approvedAt,
           approvedBy: data.post.approvedBy,
-          publishStatus: data.post.publishStatus
+          publishStatus: data.post.publishStatus,
+          clientNoteUnread: data.post.clientNoteUnread,
+          noteAssigneeId: data.post.noteAssigneeId,
+          noteAssignee: data.post.noteAssignee
         };
         setItems((prev) => prev.map((it) => (it.id === postId ? { ...it, ...mergedPatch } : it)));
         setSelectedItem((prev) => (prev && prev.id === postId ? { ...prev, ...mergedPatch } : prev));
+        if (patch.clientNoteUnread !== undefined || patch.noteAssigneeId !== undefined) {
+          onNotesCountChanged?.();
+        }
       }
     } catch (err) {
       console.error(err);
@@ -667,6 +676,22 @@ export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp',
                         </div>
                       )}
 
+                      {/* Unread note / Assignee mini-row */}
+                      {(it.clientNoteUnread || it.noteAssignee) && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {it.clientNoteUnread && (
+                            <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '1px 5px', borderRadius: 4, background: 'rgba(239, 68, 68, 0.24)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.5)' }}>
+                              🔴 Nota da leggere
+                            </span>
+                          )}
+                          {it.noteAssignee && (
+                            <span style={{ fontSize: '0.6rem', fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd' }}>
+                              👤 {it.noteAssignee.name}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {/* High-Visibility Status Badge from Client Preview + SCHEDULATO */}
                       <div
                         style={{
@@ -793,11 +818,68 @@ export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp',
                     {selectedItem.caption || <span style={{ color: 'var(--text-secondary)', fontStyle: 'italic' }}>(Nessun testo inserito)</span>}
                   </div>
 
-                  {selectedItem.clientNote && (
-                    <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.4)', fontSize: 12 }}>
-                      <strong>💬 Nota cliente:</strong> {selectedItem.clientNote}
+                  {(selectedItem.clientNote || selectedItem.clientNoteUnread || selectedItem.noteAssigneeId) && (
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: selectedItem.clientNoteUnread ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                        border: selectedItem.clientNoteUnread ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(245, 158, 11, 0.4)',
+                        fontSize: 12,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>
+                          {selectedItem.clientNoteUnread ? '🔴 Nota cliente (DA LEGGERE)' : '💬 Nota cliente'}
+                        </strong>
+                        <button
+                          type="button"
+                          disabled={updatingItem}
+                          onClick={() => handleQuickPatchItem(selectedItem.id, { clientNoteUnread: !selectedItem.clientNoteUnread })}
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            border: '1px solid var(--border-color)',
+                            background: 'var(--bg-primary)',
+                            color: 'var(--text-primary)'
+                          }}
+                        >
+                          {selectedItem.clientNoteUnread ? '✓ Segna come letta' : '📩 Segna da leggere'}
+                        </button>
+                      </div>
+                      {selectedItem.clientNote && <div style={{ whiteSpace: 'pre-wrap' }}>{selectedItem.clientNote}</div>}
                     </div>
                   )}
+
+                  {/* Assegna nota / modifica a un collaboratore */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>👤 Assegna nota/modifica a:</span>
+                    <select
+                      value={selectedItem.noteAssigneeId || ''}
+                      disabled={updatingItem}
+                      onChange={(e) => handleQuickPatchItem(selectedItem.id, { noteAssigneeId: e.target.value || null })}
+                      style={{
+                        padding: '5px 8px',
+                        borderRadius: 7,
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-primary)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                        fontWeight: 600
+                      }}
+                    >
+                      <option value="">— Nessuno —</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>{u.name}</option>
+                      ))}
+                    </select>
+                  </div>
 
                   {/* Quick 1-Click Status Buttons including SCHEDULATO */}
                   <div>

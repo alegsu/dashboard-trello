@@ -144,6 +144,12 @@ export function serializeFeed(feed, { isPublic = false, shareToken = null } = {}
       approvedBy: p.approvedBy || '',
       approvalLog: safeParseApprovalLog(p.approvalLog),
       clientNote: p.clientNote || '',
+      clientNoteUnread: Boolean(p.clientNoteUnread),
+      clientNoteUpdatedAt: p.clientNoteUpdatedAt ? new Date(p.clientNoteUpdatedAt).toISOString() : null,
+      ...(isPublic ? {} : {
+        noteAssigneeId: p.noteAssigneeId || null,
+        noteAssignee: p.noteAssignee ? { id: p.noteAssignee.id, name: p.noteAssignee.name, email: p.noteAssignee.email } : null
+      }),
       order: p.order ?? 0,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,

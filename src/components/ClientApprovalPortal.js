@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2, AlertTriangle, Clock, Calendar,
   Film, Image as ImageIcon, Sun, Moon, Printer, Maximize2, X,
@@ -33,6 +33,9 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
   // Local drafts (only for UNLOCKED posts)
   const [noteDrafts, setNoteDrafts] = useState({});
+  const [noteSaveState, setNoteSaveState] = useState({}); // { [postId]: 'saving' | 'saved' | 'error' }
+  const noteTimersRef = useRef({});
+  const lastSavedNoteRef = useRef({});
   const [captionDrafts, setCaptionDrafts] = useState({});
   const [captionEnDrafts, setCaptionEnDrafts] = useState({});
 
@@ -57,7 +60,57 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
       const saved = localStorage.getItem(`ig_approver_${shareToken}`);
       if (saved) setReviewerName(saved);
     } catch {}
+    return () => {
+      Object.values(noteTimersRef.current).forEach((t) => clearTimeout(t));
+    };
   }, [shareToken]);
+
+  // Auto-save client note (debounced + immediate onBlur) so notes are NEVER lost even without pressing "Richiedi Modifiche"
+  const persistClientNote = async (post, noteValue) => {
+    if (!post || post.approvalLocked || isReadOnly) return;
+    const prevSaved = lastSavedNoteRef.current[post.id] !== undefined ? lastSavedNoteRef.current[post.id] : (post.clientNote || '');
+    if (noteValue === prevSaved) return;
+
+    if (noteTimersRef.current[post.id]) {
+      clearTimeout(noteTimersRef.current[post.id]);
+      delete noteTimersRef.current[post.id];
+    }
+
+    setNoteSaveState((prev) => ({ ...prev, [post.id]: 'saving' }));
+    try {
+      const res = await fetch(`/api/ig-feed/public/${encodeURIComponent(shareToken)}/posts/${encodeURIComponent(post.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientNote: noteValue,
+          approvedBy: reviewerName.trim() || 'Cliente'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Errore salvataggio nota');
+      lastSavedNoteRef.current[post.id] = noteValue;
+      if (data.post) {
+        setFeed((prev) => ({
+          ...prev,
+          posts: (prev?.posts || []).map((p) => (p.id === post.id ? data.post : p))
+        }));
+      }
+      setNoteSaveState((prev) => ({ ...prev, [post.id]: 'saved' }));
+    } catch {
+      setNoteSaveState((prev) => ({ ...prev, [post.id]: 'error' }));
+    }
+  };
+
+  const handleClientNoteInput = (post, val) => {
+    setNoteDrafts((prev) => ({ ...prev, [post.id]: val }));
+    if (noteTimersRef.current[post.id]) {
+      clearTimeout(noteTimersRef.current[post.id]);
+    }
+    setNoteSaveState((prev) => ({ ...prev, [post.id]: 'saving' }));
+    noteTimersRef.current[post.id] = setTimeout(() => {
+      persistClientNote(post, val);
+    }, 750);
+  };
 
   const handleReviewerChange = (val) => {
     setReviewerName(val);
@@ -577,14 +630,30 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                         <div>
                           <div className={styles.copyBlockLabel}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                              <MessageSquare size={11} /> Note o richiesta modifiche (opzionale per approvazione, richiesta per modifiche)
+                              <MessageSquare size={11} /> Note o richieste per l&apos;agenzia (salvataggio automatico)
                             </span>
+                            {noteSaveState[post.id] === 'saving' && (
+                              <span style={{ fontSize: 11, color: 'var(--ap-mut)', fontWeight: 600, textTransform: 'none' }}>
+                                Salvataggio…
+                              </span>
+                            )}
+                            {noteSaveState[post.id] === 'saved' && (
+                              <span style={{ fontSize: 11, color: 'var(--ap-ok)', fontWeight: 700, textTransform: 'none' }}>
+                                ✓ Nota salvata automaticamente
+                              </span>
+                            )}
+                            {noteSaveState[post.id] === 'error' && (
+                              <span style={{ fontSize: 11, color: 'var(--ap-danger)', fontWeight: 700, textTransform: 'none' }}>
+                                ⚠ Riprova a salvare
+                              </span>
+                            )}
                           </div>
                           <textarea
                             className={styles.noteInput}
                             value={displayNote}
-                            onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))}
-                            placeholder="Scrivi qui eventuali indicazioni o correzioni per l'agenzia…"
+                            onChange={(e) => handleClientNoteInput(post, e.target.value)}
+                            onBlur={(e) => persistClientNote(post, e.target.value)}
+                            placeholder="Scrivi qui eventuali note o modifiche: verranno salvate automaticamente per l'agenzia…"
                             disabled={savingId === post.id}
                           />
                         </div>

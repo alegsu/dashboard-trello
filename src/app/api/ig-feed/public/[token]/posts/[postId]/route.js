@@ -61,7 +61,16 @@ export async function PUT(request, { params }) {
     }
 
     if (body.clientNote !== undefined) {
-      data.clientNote = String(body.clientNote);
+      const nextNote = String(body.clientNote);
+      data.clientNote = nextNote;
+      const prevTrim = String(post.clientNote || '').trim();
+      const nextTrim = nextNote.trim();
+      if (nextTrim && nextTrim !== prevTrim) {
+        data.clientNoteUnread = true;
+        data.clientNoteUpdatedAt = now;
+      } else if (!nextTrim) {
+        data.clientNoteUnread = false;
+      }
     }
 
     if (body.approvalStatus === 'APPROVED') {
@@ -78,6 +87,10 @@ export async function PUT(request, { params }) {
       data.approvedBy = actor;
       data.approvalIp = clientIp;
       const finalNote = body.clientNote !== undefined ? String(body.clientNote).trim() : (post.clientNote || '').trim();
+      if (finalNote && finalNote !== String(post.clientNote || '').trim()) {
+        data.clientNoteUnread = true;
+        data.clientNoteUpdatedAt = now;
+      }
       data.approvalLog = JSON.stringify([
         ...existingLog,
         {
@@ -89,6 +102,8 @@ export async function PUT(request, { params }) {
       ]);
     } else if (body.approvalStatus === 'CHANGES') {
       data.approvalStatus = 'CHANGES';
+      data.clientNoteUnread = true;
+      data.clientNoteUpdatedAt = now;
       const finalNote = body.clientNote !== undefined ? String(body.clientNote).trim() : (post.clientNote || '').trim();
       data.approvalLog = JSON.stringify([
         ...existingLog,

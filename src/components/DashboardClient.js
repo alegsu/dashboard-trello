@@ -155,6 +155,30 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
     return (initialClients || []).filter((c) => (c.agencyBrand || 'ShinyUp') === activeAgency);
   }, [initialClients, activeAgency]);
 
+  // Contatore live di note/modifiche cliente non lette (per l'agenzia attiva) + note assegnate all'utente
+  const [unreadSocialNotesCount, setUnreadSocialNotesCount] = useState(0);
+  const [myAssignedSocialNotesCount, setMyAssignedSocialNotesCount] = useState(0);
+
+  const refreshSocialNotesCount = async () => {
+    try {
+      const qs = new URLSearchParams();
+      qs.set('brand', activeAgency);
+      if (currentUser?.id) qs.set('assigneeId', currentUser.id);
+      const res = await fetch(`/api/ig-feed/notes?${qs.toString()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        setUnreadSocialNotesCount(Number(data.unreadCount || 0));
+        setMyAssignedSocialNotesCount(Number(data.assignedUnreadCount || 0));
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    refreshSocialNotesCount();
+    const timer = setInterval(refreshSocialNotesCount, 15000);
+    return () => clearInterval(timer);
+  }, [activeAgency, currentUser?.id]);
+
   // Se si cambia agenzia dal selettore in alto a destra, azzera l'eventuale cliente dell'altra agenzia
   useEffect(() => {
     if (igFeedClientId && !agencyClients.some((c) => c.id === igFeedClientId)) {
@@ -493,7 +517,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.75.2
+              v2.76.0
             </span>
           </div>
 
@@ -584,6 +608,11 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               style={{ background: view === 'my-tasks' ? 'var(--status-success)' : 'rgba(161, 189, 207, 0.05)', color: view === 'my-tasks' ? 'white' : 'var(--text-primary)', border: view === 'my-tasks' ? '1px solid var(--status-success)' : '1px solid var(--border-color)', borderRadius: '20px', padding: '0.4rem 1rem', cursor: 'pointer', fontWeight: 'bold', display: 'flex', gap: '0.5rem', alignItems: 'center', transition: 'all 0.3s' }}
             >
               🎯 La Mia Giornata
+              {myAssignedSocialNotesCount > 0 && (
+                <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.7rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999 }}>
+                  {myAssignedSocialNotesCount}
+                </span>
+              )}
             </button>
             {view === 'kanban' && (
               <button 
@@ -817,7 +846,17 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 <button className={`${styles.navButton} ${view === 'kanban' ? styles.active : ''}`} onClick={() => setView('kanban')} disabled={visibleBoards.length === 0} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📋 Kanban</button>
               )}
               {canAccessTab(currentUser, 'social') && (
-                <button className={`${styles.navButton} ${view === 'social' ? styles.active : ''}`} onClick={() => setView('social')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>📅 Social</button>
+                <button className={`${styles.navButton} ${view === 'social' ? styles.active : ''}`} onClick={() => setView('social')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span>📅 Social</span>
+                  {unreadSocialNotesCount > 0 && (
+                    <span
+                      title={`${unreadSocialNotesCount} note/modifiche cliente non lette`}
+                      style={{ background: '#ef4444', color: '#fff', fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999, lineHeight: 1.2 }}
+                    >
+                      {unreadSocialNotesCount}
+                    </span>
+                  )}
+                </button>
               )}
               {canAccessTab(currentUser, 'projects') && (
                 <button className={`${styles.navButton} ${view === 'projects' ? styles.active : ''}`} onClick={() => setView('projects')} style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}>🏢 Progetti</button>
@@ -1233,6 +1272,11 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                   }}
                 >
                   📋 Piano Editoriale
+                  {unreadSocialNotesCount > 0 && (
+                    <span style={{ marginLeft: 6, background: '#ef4444', color: '#fff', fontSize: '0.72rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999 }}>
+                      {unreadSocialNotesCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1272,9 +1316,12 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 <EditorialPlanner
                   key={`planner_${activeAgency}`}
                   clients={agencyClients}
+                  members={initialMembers}
+                  currentUser={currentUser}
                   activeAgency={activeAgency}
                   initialClientId={igFeedClientId}
                   onClientChange={setIgFeedClientId}
+                  onNotesCountChanged={refreshSocialNotesCount}
                   onOpenIgFeed={(cid) => {
                     if (cid) setIgFeedClientId(cid);
                     setSocialSubView('ig-feed');
@@ -1286,6 +1333,8 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                   clients={agencyClients}
                   activeAgency={activeAgency}
                   users={initialMembers}
+                  currentUser={currentUser}
+                  onNotesCountChanged={refreshSocialNotesCount}
                   onOpenPlanner={(cid) => {
                     if (cid) setIgFeedClientId(cid);
                     setSocialSubView('planner');
@@ -1297,8 +1346,11 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                     key={`igfeed_${activeAgency}`}
                     mode="agency"
                     clients={agencyClients}
+                    members={initialMembers}
+                    currentUser={currentUser}
                     activeAgency={activeAgency}
                     initialClientId={igFeedClientId}
+                    onNotesCountChanged={refreshSocialNotesCount}
                   />
                 </div>
               )}
@@ -1315,10 +1367,17 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               boards={initialBoards} 
               allMembers={initialMembers}
               lists={initialLists || []}
+              activeAgency={activeAgency}
               onCardUpdate={handleCardUpdate} 
               onRefresh={handleRefresh}
               onCardClick={setGlobalCardId}
               onOpenNotebook={setGlobalNotebookClient}
+              onNotesCountChanged={refreshSocialNotesCount}
+              onOpenEditorialPlanner={(cid) => {
+                if (cid) setIgFeedClientId(cid);
+                setSocialSubView('planner');
+                setView('social');
+              }}
             />
           )}
           {view === 'settings' && (
@@ -1434,7 +1493,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.75.2
+              v2.76.0
             </div>
           </div>
         </div>

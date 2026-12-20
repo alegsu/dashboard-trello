@@ -73,10 +73,13 @@ function countHashtags(text) {
 export default function InstagramFeedEditor({
   mode = 'agency', // 'agency' | 'public'
   clients = [],
+  members = [],
+  currentUser = null,
   activeAgency = 'ShinyUp',
   initialClientId = '',
   initialFeed = null,
-  shareToken = null
+  shareToken = null,
+  onNotesCountChanged
 }) {
   const isAgency = mode === 'agency';
 
@@ -336,7 +339,10 @@ export default function InstagramFeedEditor({
       const res = await fetch(endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          ...payload,
+          ...(isAgency && currentUser?.id ? { authorId: currentUser.id } : {})
+        })
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -357,12 +363,19 @@ export default function InstagramFeedEditor({
                     approvalLocked: data.post.approvalLocked,
                     approvedAt: data.post.approvedAt,
                     approvedBy: data.post.approvedBy,
-                    approvalLog: data.post.approvalLog
+                    approvalLog: data.post.approvalLog,
+                    clientNoteUnread: data.post.clientNoteUnread,
+                    clientNoteUpdatedAt: data.post.clientNoteUpdatedAt,
+                    noteAssigneeId: data.post.noteAssigneeId,
+                    noteAssignee: data.post.noteAssignee
                   }
                 : p
             )
           };
         });
+        if (payload.clientNoteUnread !== undefined || payload.noteAssigneeId !== undefined) {
+          onNotesCountChanged?.();
+        }
       }
       setSaveStatus('Salvato ✓');
     } catch {
@@ -1617,7 +1630,11 @@ export default function InstagramFeedEditor({
 
                     <span className={styles.tileOverlay}>
                       <span>{hasCopy ? 'Copy scritto' : 'Copy da scrivere'}</span>
-                      {p.clientNote?.trim() && <span style={{ fontSize: 10, opacity: 0.9 }}>💬 Nota cliente</span>}
+                      {p.clientNoteUnread ? (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: '#fca5a5' }}>🔴 Nota da leggere</span>
+                      ) : p.clientNote?.trim() ? (
+                        <span style={{ fontSize: 10, opacity: 0.9 }}>💬 Nota cliente</span>
+                      ) : null}
                     </span>
                   </button>
                 );
@@ -2011,6 +2028,40 @@ export default function InstagramFeedEditor({
                         onChange={(e) => updatePostLocal(openPost.id, { clientNote: e.target.value })}
                         onBlur={() => commitPostPatch(openPost.id)}
                       />
+
+                      {isAgency && (
+                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: openPost.clientNoteUnread ? '#ef4444' : 'var(--ig-mut)' }}>
+                              {openPost.clientNoteUnread ? '🔴 Nota da leggere' : '💬 Stato nota: letta'}
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.smallAction}
+                              onClick={() => commitPostPatch(openPost.id, { clientNoteUnread: !openPost.clientNoteUnread })}
+                            >
+                              {openPost.clientNoteUnread ? '✓ Segna letta' : '📩 Segna da leggere'}
+                            </button>
+                          </div>
+
+                          {members.length > 0 && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ig-mut)', whiteSpace: 'nowrap' }}>👤 Assegna nota:</span>
+                              <select
+                                className={styles.input}
+                                style={{ padding: '4px 7px', fontSize: 12 }}
+                                value={openPost.noteAssigneeId || ''}
+                                onChange={(e) => commitPostPatch(openPost.id, { noteAssigneeId: e.target.value || null })}
+                              >
+                                <option value="">— Nessuno —</option>
+                                {members.map((m) => (
+                                  <option key={m.id} value={m.id}>{m.name}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Registro cronologico approvazioni */}
                       {isAgency && Array.isArray(openPost.approvalLog) && openPost.approvalLog.length > 0 && (

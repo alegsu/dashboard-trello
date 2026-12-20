@@ -11,7 +11,16 @@ export async function PUT(request, { params }) {
     const { postId } = await params;
     const body = await request.json();
 
-    const existing = await prisma.instagramFeedPost.findUnique({ where: { id: postId } });
+    const existing = await prisma.instagramFeedPost.findUnique({
+      where: { id: postId },
+      include: {
+        feed: {
+          include: {
+            client: { select: { id: true, name: true, agencyBrand: true } }
+          }
+        }
+      }
+    });
     if (!existing) {
       return NextResponse.json({ error: 'Post non trovato' }, { status: 404 });
     }
@@ -34,6 +43,10 @@ export async function PUT(request, { params }) {
     if (body.captionEn !== undefined) data.captionEn = String(body.captionEn);
     if (body.location !== undefined) data.location = String(body.location);
     if (body.clientNote !== undefined) data.clientNote = String(body.clientNote);
+    if (body.clientNoteUnread !== undefined) data.clientNoteUnread = Boolean(body.clientNoteUnread);
+    if (body.noteAssigneeId !== undefined) {
+      data.noteAssigneeId = body.noteAssigneeId ? String(body.noteAssigneeId) : null;
+    }
     if (body.approvalStatus !== undefined && ['DRAFT', 'PENDING', 'APPROVED', 'CHANGES'].includes(body.approvalStatus)) {
       data.approvalStatus = body.approvalStatus;
       const existingLog = safeParseApprovalLog(existing.approvalLog);
@@ -84,11 +97,61 @@ export async function PUT(request, { params }) {
       data
     });
 
+    // Notifica collaboratore se gli è stata appena assegnata una nota/modifica cliente
+    if (
+      body.noteAssigneeId &&
+      body.noteAssigneeId !== existing.noteAssigneeId &&
+      body.noteAssigneeId !== body.authorId
+    ) {
+      try {
+        const assignee = await prisma.user.findUnique({ where: { id: String(body.noteAssigneeId) } });
+        if (assignee) {
+          let assignerName = 'Un collega';
+          if (body.authorId) {
+            const authorUser = await prisma.user.findUnique({ where: { id: String(body.authorId) } });
+            if (authorUser?.name) assignerName = authorUser.name;
+          }
+          const clientName = existing.feed?.client?.name || existing.feed?.displayName || 'Cliente';
+          const clientId = existing.feed?.clientId || '';
+          const dateLabel = existing.scheduledDate
+            ? new Date(existing.scheduledDate).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
+            : '';
+          const notePreview = (body.clientNote !== undefined ? String(body.clientNote) : (existing.clientNote || '')).trim().slice(0, 90);
+          const msg = `💬 ${assignerName} ti ha assegnato una nota/modifica per "${clientName}"${dateLabel ? ` (${dateLabel})` : ''}${notePreview ? `: "${notePreview}"` : ''}`;
+          const link = `/?tool=ped${clientId ? `&client=${encodeURIComponent(clientId)}` : ''}`;
+
+          await prisma.notification.create({
+            data: {
+              userId: assignee.id,
+              message: msg,
+              link
+            }
+          });
+
+          if (assignee.email && assignee.notifyAssignedCard !== false) {
+            await prisma.pendingNotification.create({
+              data: {
+                userId: assignee.id,
+                type: 'ASSIGN',
+                message: msg,
+                link
+              }
+            });
+          }
+        }
+      } catch (notifyErr) {
+        console.warn('[IG Feed Note Assign Notification] Warning:', notifyErr?.message);
+      }
+    }
+
     const feed = await prisma.instagramFeed.findUnique({
       where: { id: existing.feedId },
       include: {
         client: { select: { id: true, name: true, agencyBrand: true } },
-        posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
+        posts: {
+          orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
+          include: { noteAssignee: { select: { id: true, name: true, email: true } } }
+        }
       }
     });
 
@@ -106,7 +169,16 @@ export async function PUT(request, { params }) {
 export async function DELETE(request, { params }) {
   try {
     const { postId } = await params;
-    const existing = await prisma.instagramFeedPost.findUnique({ where: { id: postId } });
+    const existing = await prisma.instagramFeedPost.findUnique({
+      where: { id: postId },
+      include: {
+        feed: {
+          include: {
+            client: { select: { id: true, name: true, agencyBrand: true } }
+          }
+        }
+      }
+    });
     if (!existing) {
       return NextResponse.json({ error: 'Post non trovato' }, { status: 404 });
     }
