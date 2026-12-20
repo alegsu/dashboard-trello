@@ -18,8 +18,8 @@ export async function generateMetadata({ params }) {
 
   const name = feed.displayName || feed.client?.name || feed.handle || 'Cliente';
   return {
-    title: `${name} · Portale Approvazione Contenuti`,
-    description: `Approva definitivamente i contenuti editoriali di ${name} con registrazione di data e ora`
+    title: `${name} · Approvazione Contenuti`,
+    description: `Revisione e approvazione contenuti editoriali di ${name}`
   };
 }
 

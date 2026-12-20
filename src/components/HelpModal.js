@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>✨ v2.74.2 — Tono Snello e Naturale nel Portale Approvazione Cliente</h4>
+                <ul style={noteUlStyle}>
+                  <li>💬 <strong>Copy più leggero e accogliente:</strong> Rimossi gli avvisi rigidi e burocratici (<em>&quot;bloccato definitivamente&quot;, &quot;azione irreversibile&quot;</em>) mantenendo invariato il blocco tecnico lato server e la registrazione di nome, giorno e ora. Ora la conferma mostra una frase chiara e snella (<em>&quot;Confermando l&apos;approvazione il contenuto passa subito in preparazione per la schedulazione&quot;</em>).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🔧 v2.74.1 — Fix Scroll &amp; Stampa Verbale + Logo Integro nel Portale Approvazione</h4>
                 <ul style={noteUlStyle}>
                   <li>📜 <strong>Scroll fluido su tutto il Portale Cliente:</strong> Abilitato lo scorrimento verticale interno (<code>100dvh</code> con barra di avanzamento fissa in alto) superando l&apos;<code>overflow: hidden</code> globale della dashboard, più stampa PDF completa di tutti i contenuti.</li>

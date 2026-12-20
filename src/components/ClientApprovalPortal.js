@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Lock, ShieldCheck, CheckCircle2, AlertTriangle, Clock, Calendar,
+  CheckCircle2, AlertTriangle, Clock, Calendar,
   Film, Image as ImageIcon, Sun, Moon, Printer, Maximize2, X,
-  UserCheck, MessageSquare, CheckCheck
+  UserCheck, MessageSquare, CheckCheck, Sparkles
 } from 'lucide-react';
 import styles from './ClientApprovalPortal.module.css';
 import { formatItalianDateTime } from '@/utils/igFeed';
@@ -42,7 +42,6 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
   // Confirmation modal: { mode: 'single', post } | { mode: 'bulk', posts }
   const [confirmModal, setConfirmModal] = useState(null);
-  const [confirmChecked, setConfirmChecked] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   const [confirmBusy, setConfirmBusy] = useState(false);
 
@@ -120,20 +119,18 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
   const openSingleConfirm = (post) => {
     if (post.approvalLocked || isReadOnly) return;
-    setConfirmChecked(false);
     setConfirmError('');
     setConfirmModal({ mode: 'single', post });
   };
 
   const openBulkConfirm = () => {
     if (unlockedPosts.length === 0 || isReadOnly) return;
-    setConfirmChecked(false);
     setConfirmError('');
     setConfirmModal({ mode: 'bulk', posts: unlockedPosts });
   };
 
   const handleConfirmApproval = async () => {
-    if (!confirmModal || !confirmChecked) return;
+    if (!confirmModal) return;
     setConfirmBusy(true);
     setConfirmError('');
 
@@ -169,7 +166,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
           }));
         }
         setConfirmModal(null);
-        showToast(`🔒 Approvazione confermata e registrata (${formatItalianDateTime(data.post?.approvedAt || new Date())})`);
+        showToast(`✓ Contenuto approvato (${formatItalianDateTime(data.post?.approvedAt || new Date())})`);
       } else {
         const res = await fetch(`/api/ig-feed/public/${encodeURIComponent(shareToken)}/approve-bulk`, {
           method: 'POST',
@@ -188,7 +185,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
           setFeed(data.feed);
         }
         setConfirmModal(null);
-        showToast(`🔒 ${data.lockedCount} contenuti approvati e bloccati definitivamente!`);
+        showToast(`✓ ${data.lockedCount} contenuti approvati e pronti per la schedulazione!`);
       }
     } catch (err) {
       setConfirmError(err?.message || 'Errore durante la conferma');
@@ -259,11 +256,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
               <div>
                 <h1 className={styles.brandTitle}>{brandName}</h1>
                 <div className={styles.brandSub}>
-                  <span>Portale Approvazione Contenuti</span>
-                  <span className={styles.shieldPill}>
-                    <ShieldCheck size={12} />
-                    <span>Approvazione Blindata</span>
-                  </span>
+                  <span>Revisione &amp; Approvazione Contenuti</span>
                 </div>
               </div>
             </div>
@@ -276,17 +269,17 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                   onClick={openBulkConfirm}
                 >
                   <CheckCheck size={15} />
-                  <span>Approva tutti i rimanenti ({unlockedPosts.length})</span>
+                  <span>Approva tutti ({unlockedPosts.length})</span>
                 </button>
               )}
               <button
                 type="button"
                 className={styles.btn}
                 onClick={() => window.print()}
-                title="Stampa o salva il verbale PDF con date e orari di approvazione"
+                title="Stampa o salva il riepilogo PDF con date e orari di approvazione"
               >
                 <Printer size={14} />
-                <span>Stampa / PDF Verbale</span>
+                <span>Stampa / PDF</span>
               </button>
               <button
                 type="button"
@@ -307,7 +300,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
             </div>
             <div className={styles.progressStats}>
               <span className={styles.statOk}>
-                <Lock size={12} />
+                <CheckCircle2 size={12} />
                 <span>{stats.locked} / {stats.total} Approvati ({stats.pct}%)</span>
               </span>
               {stats.pending > 0 && (
@@ -328,23 +321,23 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
       </header>
 
       <main className={styles.main}>
-        {/* All Approved & Locked Banner */}
+        {/* All Approved Banner */}
         {stats.total > 0 && stats.locked === stats.total && (
           <div className={styles.allLockedBanner}>
             <div>
               <div className={styles.allLockedTitle}>
-                <ShieldCheck size={20} />
-                <span>TUTTI I {stats.total} CONTENUTI SONO STATI APPROVATI E BLOCCATI DEFINITIVAMENTE</span>
+                <CheckCircle2 size={20} />
+                <span>Tutti i {stats.total} contenuti sono stati approvati</span>
               </div>
               {stats.latestApprovedAt && (
                 <div style={{ fontSize: 13, color: 'var(--ap-mut)', marginTop: 4 }}>
-                  Ultima conferma registrata il <strong>{formatItalianDateTime(stats.latestApprovedAt)}</strong> (ora italiana). Nessun contenuto è più modificabile.
+                  Ultima conferma registrata il <strong>{formatItalianDateTime(stats.latestApprovedAt)}</strong> · I contenuti sono pronti per la schedulazione.
                 </div>
               )}
             </div>
             <button type="button" className={styles.btn} onClick={() => window.print()}>
               <Printer size={14} />
-              <span>Salva Verbale PDF</span>
+              <span>Salva PDF</span>
             </button>
           </div>
         )}
@@ -354,9 +347,9 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
           <div className={styles.filterGroup}>
             {[
               { id: 'all', label: `Tutti (${stats.total})` },
-              { id: 'pending', label: `⏳ Da approvare (${stats.pending})` },
-              { id: 'locked', label: `🔒 Approvati (${stats.locked})` },
-              { id: 'changes', label: `✏️ Modifiche (${stats.changes})` }
+              { id: 'pending', label: `Da approvare (${stats.pending})` },
+              { id: 'locked', label: `Approvati (${stats.locked})` },
+              { id: 'changes', label: `Modifiche (${stats.changes})` }
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -443,8 +436,8 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
                     {isLocked ? (
                       <div className={styles.mediaStampLocked}>
-                        <Lock size={14} />
-                        <span>APPROVATO E BLOCCATO</span>
+                        <CheckCircle2 size={14} />
+                        <span>APPROVATO</span>
                       </div>
                     ) : (
                       !post.isVideo && (
@@ -470,13 +463,13 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                       {isLocked ? (
                         <>
                           <div className={styles.statusTitleLocked}>
-                            <ShieldCheck size={18} />
-                            <span>APPROVATO DEFINITIVAMENTE</span>
+                            <CheckCircle2 size={18} />
+                            <span>APPROVATO</span>
                           </div>
                           <span className={styles.timestampPill}>
-                            <Lock size={12} />
+                            <Calendar size={12} />
                             <span>
-                              {approvedTimeStr ? `Il ${approvedTimeStr}` : 'Bloccato'}
+                              {approvedTimeStr ? `Il ${approvedTimeStr}` : 'Confermato'}
                               {post.approvedBy ? ` · ${post.approvedBy}` : ''}
                             </span>
                           </span>
@@ -495,7 +488,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                         <>
                           <div className={styles.statusTitlePending}>
                             <Clock size={16} />
-                            <span>IN ATTESA DI CONFERMA</span>
+                            <span>IN ATTESA DI APPROVAZIONE</span>
                           </div>
                           <span className={styles.postIndex}>Contenuto #{idx + 1}</span>
                         </>
@@ -509,7 +502,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                           <span>Testo / Copy {feed?.bilingual ? '(Italiano)' : ''}</span>
                           {isLocked && (
                             <span style={{ color: 'var(--ap-ok)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Lock size={10} /> Bloccato
+                              <CheckCircle2 size={11} /> Confermato
                             </span>
                           )}
                         </div>
@@ -572,19 +565,19 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                       ) : null}
                     </div>
 
-                    {/* Footer: Either Locked Proof Banner OR Action Buttons */}
+                    {/* Footer: Approved Proof OR Action Buttons */}
                     <div className={`${styles.cardFooter} ${isLocked ? styles.cardFooterLocked : ''}`}>
                       {isLocked ? (
                         <div className={styles.lockedCertBox}>
                           <CheckCircle2 size={20} style={{ flex: 'none' }} />
                           <div>
                             <div>
-                              Approvato e bloccato definitivamente
+                              Approvato
                               {approvedTimeStr ? ` il ${approvedTimeStr}` : ''}
                               {post.approvedBy ? ` da ${post.approvedBy}` : ''}.
                             </div>
                             <div className={styles.lockedCertMeta}>
-                              Contenuto non più modificabile. Per eventuali variazioni urgenti contatta direttamente l&apos;agenzia.
+                              Contenuto confermato e pronto per la schedulazione.
                             </div>
                           </div>
                         </div>
@@ -610,8 +603,8 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                             onClick={() => openSingleConfirm(post)}
                             disabled={savingId === post.id}
                           >
-                            <Lock size={14} />
-                            <span>Approva e Conferma</span>
+                            <CheckCircle2 size={14} />
+                            <span>Approva contenuto</span>
                           </button>
                         </>
                       )}
@@ -624,17 +617,17 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
         )}
       </main>
 
-      {/* IRREVERSIBLE CONFIRMATION MODAL */}
+      {/* CLEAN CONFIRMATION MODAL */}
       {confirmModal && (
         <div className={styles.modalBackdrop} onClick={() => { if (!confirmBusy) setConfirmModal(null); }}>
           <div className={styles.modalBox} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className={styles.modalHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ShieldCheck size={20} style={{ color: '#059669' }} />
+                <CheckCircle2 size={20} style={{ color: '#059669' }} />
                 <h2 style={{ margin: 0, fontSize: 16 }}>
                   {confirmModal.mode === 'single'
-                    ? 'Conferma Approvazione Definitiva'
-                    : `Conferma Approvazione di ${confirmModal.posts.length} Contenuti`}
+                    ? 'Conferma approvazione'
+                    : `Conferma approvazione (${confirmModal.posts.length} contenuti)`}
                 </h2>
               </div>
               <button
@@ -669,25 +662,37 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                   <CheckCheck size={28} style={{ color: '#059669', flex: 'none' }} />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14 }}>
-                      Stai per approvare definitivamente {confirmModal.posts.length} contenuti
+                      Approva tutti i {confirmModal.posts.length} contenuti rimanenti
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--ap-mut)' }}>
-                      Tutti i contenuti rimanenti verranno contrassegnati come approvati con data e ora esatte.
+                      Ogni contenuto verrà confermato con data e ora di approvazione.
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className={styles.warningCallout}>
-                <AlertTriangle size={18} style={{ color: '#d97706', flex: 'none', marginTop: 2 }} />
-                <div>
-                  <strong>Attenzione — Approvazione Blindata:</strong> una volta confermata, l&apos;approvazione verrà registrata con <strong>giorno e orario esatti</strong> e il contenuto verrà <strong>bloccato in modo definitivo</strong>. Non potrai più modificarlo né annullare l&apos;approvazione.
-                </div>
+              <div
+                style={{
+                  background: 'var(--ap-ok-bg)',
+                  border: '1px solid var(--ap-ok-border)',
+                  borderRadius: 10,
+                  padding: '11px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  fontSize: 13,
+                  color: 'var(--ap-ink)'
+                }}
+              >
+                <Sparkles size={16} style={{ color: '#059669', flex: 'none' }} />
+                <span>
+                  Confermando l&apos;approvazione {confirmModal.mode === 'single' ? 'il contenuto passa' : 'i contenuti passano'} subito in <strong>preparazione per la schedulazione</strong>.
+                </span>
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--ap-mut)', marginBottom: 4 }}>
-                  Nome e cognome di chi approva (registrato nel verbale)
+                  Il tuo nome (opzionale)
                 </label>
                 <input
                   type="text"
@@ -695,24 +700,10 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                   style={{ width: '100%' }}
                   value={reviewerName}
                   onChange={(e) => handleReviewerChange(e.target.value)}
-                  placeholder="Es. Mario Rossi (opzionale)"
+                  placeholder="Es. Mario Rossi"
                   disabled={confirmBusy}
                 />
               </div>
-
-              <label className={styles.confirmCheckboxRow}>
-                <input
-                  type="checkbox"
-                  checked={confirmChecked}
-                  onChange={(e) => setConfirmChecked(e.target.checked)}
-                  disabled={confirmBusy}
-                />
-                <span>
-                  {confirmModal.mode === 'single'
-                    ? 'Confermo di aver verificato immagine e testo e approvo definitivamente questo contenuto (non più modificabile).'
-                    : `Confermo di aver verificato tutti i ${confirmModal.posts.length} contenuti e li approvo definitivamente (non più modificabili).`}
-                </span>
-              </label>
 
               {confirmError && (
                 <div style={{ color: 'var(--ap-danger)', background: 'var(--ap-danger-bg)', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600 }}>
@@ -734,10 +725,10 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                 type="button"
                 className={`${styles.btn} ${styles.btnApprove}`}
                 onClick={handleConfirmApproval}
-                disabled={!confirmChecked || confirmBusy}
+                disabled={confirmBusy}
               >
-                <Lock size={14} />
-                <span>{confirmBusy ? 'Registrazione…' : 'Conferma e Blocca Definitivamente'}</span>
+                <CheckCircle2 size={14} />
+                <span>{confirmBusy ? 'Conferma in corso…' : 'Conferma approvazione'}</span>
               </button>
             </div>
           </div>

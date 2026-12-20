@@ -35,7 +35,7 @@ export async function PUT(request, { params }) {
     if (post.approvalLocked) {
       return NextResponse.json(
         {
-          error: 'Questo contenuto è già stato approvato definitivamente e bloccato. Non è più possibile apportare modifiche.',
+          error: 'Questo contenuto è già stato approvato ed è in preparazione per la schedulazione.',
           locked: true,
           approvedAt: post.approvedAt,
           approvedBy: post.approvedBy
