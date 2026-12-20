@@ -26,7 +26,7 @@ import LeaderboardModal from './LeaderboardModal';
 import CRMTab from './CRMTab';
 import BoatsAIView from './BoatsAIView';
 import EcoAIView from './EcoAIView';
-import { canAccessTab, getUserAllowedTabs } from '@/utils/permissions';
+import { canAccessTab, getUserAllowedTabs, resolveWorkspaceFromBoard } from '@/utils/permissions';
 import { Layout, Columns, Search, Filter, Tag, User, Folder, Target, Zap, Activity, Grid, List as ListIcon, Building, ShieldCheck, Edit2, Bell, HelpCircle, Clock, Menu, X, Trophy } from 'lucide-react';
 
 export default function DashboardClient({ initialBoards: initialBoardsProp, initialLists: initialListsProp, initialCards: initialCardsProp, initialMembers, initialClients: initialClientsProp }) {
@@ -139,6 +139,29 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
     }
   }, [currentUser, view]);
 
+  const activeBoardObj = useMemo(
+    () => visibleBoards.find(b => b.id === selectedBoardId) || visibleBoards[0] || null,
+    [visibleBoards, selectedBoardId]
+  );
+
+  // Agenzia attiva determinata esclusivamente dal selettore bacheca/agenzia in alto a destra
+  const activeAgency = useMemo(() => {
+    const ws = resolveWorkspaceFromBoard(activeBoardObj?.name);
+    return ws === 'Daphlab' ? 'Daphlab' : 'ShinyUp';
+  }, [activeBoardObj]);
+
+  // Isolamento rigido: in ShinyUp si vedono solo clienti ShinyUp, in Daphlab solo clienti Daphlab
+  const agencyClients = useMemo(() => {
+    return (initialClients || []).filter((c) => (c.agencyBrand || 'ShinyUp') === activeAgency);
+  }, [initialClients, activeAgency]);
+
+  // Se si cambia agenzia dal selettore in alto a destra, azzera l'eventuale cliente dell'altra agenzia
+  useEffect(() => {
+    if (igFeedClientId && !agencyClients.some((c) => c.id === igFeedClientId)) {
+      setIgFeedClientId('');
+    }
+  }, [activeAgency, agencyClients, igFeedClientId]);
+
   useEffect(() => {
     const board = visibleBoards.find(b => b.id === selectedBoardId);
     if (board && board.color) {
@@ -201,7 +224,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
     const slug = toolSlugFromState(view, socialSubView);
     const params = new URLSearchParams();
     params.set('tool', slug);
-    if (view === 'kanban' && selectedBoardId) {
+    if ((view === 'kanban' || view === 'social') && selectedBoardId) {
       params.set('board', selectedBoardId);
     }
     if (view === 'social' && (socialSubView === 'planner' || socialSubView === 'ig-feed') && igFeedClientId) {
@@ -470,7 +493,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.75.1
+              v2.75.2
             </span>
           </div>
 
@@ -1247,7 +1270,9 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
 
               {socialSubView === 'planner' ? (
                 <EditorialPlanner
-                  clients={initialClients}
+                  key={`planner_${activeAgency}`}
+                  clients={agencyClients}
+                  activeAgency={activeAgency}
                   initialClientId={igFeedClientId}
                   onClientChange={setIgFeedClientId}
                   onOpenIgFeed={(cid) => {
@@ -1257,7 +1282,9 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 />
               ) : socialSubView === 'calendar' ? (
                 <SocialCalendar
-                  clients={initialClients}
+                  key={`calendar_${activeAgency}`}
+                  clients={agencyClients}
+                  activeAgency={activeAgency}
                   users={initialMembers}
                   onOpenPlanner={(cid) => {
                     if (cid) setIgFeedClientId(cid);
@@ -1267,8 +1294,10 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               ) : (
                 <div style={{ padding: '0 0.8rem 1rem' }}>
                   <InstagramFeedEditor
+                    key={`igfeed_${activeAgency}`}
                     mode="agency"
-                    clients={initialClients}
+                    clients={agencyClients}
+                    activeAgency={activeAgency}
                     initialClientId={igFeedClientId}
                   />
                 </div>
@@ -1405,7 +1434,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.75.1
+              v2.75.2
             </div>
           </div>
         </div>

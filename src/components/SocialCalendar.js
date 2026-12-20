@@ -81,17 +81,16 @@ export function getCalendarStatusBadge(item) {
   };
 }
 
-export default function SocialCalendar({ clients = [], users = [], onOpenPlanner }) {
+export default function SocialCalendar({ clients = [], activeAgency = 'ShinyUp', users = [], onOpenPlanner }) {
   const [viewMode, setViewMode] = useState('monthly'); // 'weekly' | 'monthly'
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Filters
-  const [selectedClientIds, setSelectedClientIds] = useState([]); // empty = ALL clients
+  // Filters (isolato rigidamente sull'agenzia selezionata in alto a destra)
+  const [selectedClientIds, setSelectedClientIds] = useState([]); // empty = ALL clients of activeAgency
   const [showClientPicker, setShowClientPicker] = useState(false);
   const [clientSearch, setClientSearch] = useState('');
-  const [brandFilter, setBrandFilter] = useState('ALL'); // 'ALL' | 'ShinyUp' | 'Daphlab'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'draft' | 'pending' | 'approved' | 'changes' | 'scheduled' | 'published'
   const [filterUser, setFilterUser] = useState('');
 
@@ -152,7 +151,7 @@ export default function SocialCalendar({ clients = [], users = [], onOpenPlanner
     try {
       const start = toYmd(days[0]);
       const end = toYmd(days[days.length - 1]);
-      const res = await fetch(`/api/ig-feed/calendar?start=${start}&end=${end}`, { cache: 'no-store' });
+      const res = await fetch(`/api/ig-feed/calendar?start=${start}&end=${end}&brand=${encodeURIComponent(activeAgency)}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setItems(Array.isArray(data.items) ? data.items : []);
@@ -162,7 +161,7 @@ export default function SocialCalendar({ clients = [], users = [], onOpenPlanner
     } finally {
       setIsLoading(false);
     }
-  }, [days]);
+  }, [days, activeAgency]);
 
   useEffect(() => {
     fetchItems();
@@ -190,16 +189,16 @@ export default function SocialCalendar({ clients = [], users = [], onOpenPlanner
     return map;
   }, [items]);
 
-  // Base filtered (by client, brand, user — before status pill) so KPI counts stay accurate!
+  // Base filtered (by client, user — agency is already isolated at API level)
   const baseFilteredItems = useMemo(() => {
     const selSet = new Set(selectedClientIds);
     return items.filter((it) => {
+      if ((it.agencyBrand || 'ShinyUp') !== activeAgency) return false;
       if (selSet.size > 0 && !selSet.has(it.clientId)) return false;
-      if (brandFilter !== 'ALL' && (it.agencyBrand || 'ShinyUp') !== brandFilter) return false;
       if (filterUser && !(it.collaboratorIds || []).includes(filterUser)) return false;
       return true;
     });
-  }, [items, selectedClientIds, brandFilter, filterUser]);
+  }, [items, activeAgency, selectedClientIds, filterUser]);
 
   const statusCounts = useMemo(() => {
     const c = { all: baseFilteredItems.length, draft: 0, pending: 0, approved: 0, changes: 0, scheduled: 0, published: 0 };
@@ -471,17 +470,6 @@ export default function SocialCalendar({ clients = [], users = [], onOpenPlanner
               </div>
             )}
           </div>
-
-          {/* Brand Filter */}
-          <select
-            value={brandFilter}
-            onChange={(e) => setBrandFilter(e.target.value)}
-            style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.4rem 0.6rem', fontSize: '0.82rem', fontWeight: 600 }}
-          >
-            <option value="ALL">Tutti i brand</option>
-            <option value="ShinyUp">🔵 ShinyUp</option>
-            <option value="Daphlab">🍷 Daphlab</option>
-          </select>
 
           {/* Team Member Filter */}
           <select

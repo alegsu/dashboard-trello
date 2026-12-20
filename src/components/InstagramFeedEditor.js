@@ -73,6 +73,7 @@ function countHashtags(text) {
 export default function InstagramFeedEditor({
   mode = 'agency', // 'agency' | 'public'
   clients = [],
+  activeAgency = 'ShinyUp',
   initialClientId = '',
   initialFeed = null,
   shareToken = null
@@ -172,16 +173,16 @@ export default function InstagramFeedEditor({
     });
   }, [clients, feedSummaries]);
 
-  // Fetch summaries of configured feeds in agency mode
+  // Fetch summaries of configured feeds in agency mode (isolated by activeAgency)
   const refreshSummaries = useCallback(async () => {
     if (!isAgency) return;
     try {
-      const res = await fetch('/api/ig-feed', { cache: 'no-store' });
+      const res = await fetch(`/api/ig-feed?brand=${encodeURIComponent(activeAgency)}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setFeedSummaries(Array.isArray(data) ? data : []);
         if (!selectedClientId && !initialClientId) {
-          if (data.length > 0) {
+          if (data.length > 0 && clients.some(c => c.id === data[0].clientId)) {
             setSelectedClientId(data[0].clientId);
           } else if (clients.length > 0) {
             const firstActive = clients.find(c => c.status !== 'NASCOSTO' && c.status !== 'OBSOLETO') || clients[0];
@@ -192,7 +193,7 @@ export default function InstagramFeedEditor({
     } catch (e) {
       console.error(e);
     }
-  }, [isAgency, selectedClientId, initialClientId, clients]);
+  }, [isAgency, activeAgency, selectedClientId, initialClientId, clients]);
 
   useEffect(() => {
     refreshSummaries();
@@ -2468,42 +2469,24 @@ export default function InstagramFeedEditor({
               Invia questo link al cliente (via WhatsApp o Email): vedrà i contenuti uno per uno in un <strong>portale di approvazione dedicato</strong> (senza interfaccia Instagram). Una volta confermata l&apos;approvazione, giorno e orario vengono registrati e il cliente <strong>non potrà più modificare nulla</strong>.
             </p>
 
-            {/* Brand agenzia sul portale cliente (ShinyUp / Daphlab) */}
+            {/* Brand agenzia sul portale cliente (sola lettura, legato all'agenzia del cliente) */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 8, background: 'var(--ig-hl)', border: '1px solid var(--ig-line)', marginBottom: 10 }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>Brand pagina cliente</div>
-                <div style={{ fontSize: 11, color: 'var(--ig-mut)' }}>Scegli con quale agenzia brandizzare il portale</div>
+                <div style={{ fontSize: 11, color: 'var(--ig-mut)' }}>Associato all&apos;agenzia del cliente</div>
               </div>
-              <div style={{ display: 'inline-flex', gap: 6 }}>
-                {['ShinyUp', 'Daphlab'].map((b) => {
-                  const active = (feed.agencyBrand || 'ShinyUp') === b;
-                  return (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => updateShareSettings({ agencyBrand: b })}
-                      style={{
-                        padding: '5px 11px',
-                        borderRadius: 7,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        border: active
-                          ? `1.5px solid ${b === 'Daphlab' ? '#8b3a46' : '#3b82f6'}`
-                          : '1px solid var(--ig-line)',
-                        background: active
-                          ? (b === 'Daphlab' ? 'rgba(139, 58, 70, 0.16)' : 'rgba(59, 130, 246, 0.14)')
-                          : 'transparent',
-                        color: active
-                          ? (b === 'Daphlab' ? '#9b3d4b' : '#2563eb')
-                          : 'var(--ig-ink)'
-                      }}
-                    >
-                      {b}
-                    </button>
-                  );
-                })}
-              </div>
+              <span
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 7,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  background: (feed.agencyBrand || activeAgency) === 'Daphlab' ? 'rgba(139, 58, 70, 0.16)' : 'rgba(59, 130, 246, 0.14)',
+                  color: (feed.agencyBrand || activeAgency) === 'Daphlab' ? '#9b3d4b' : '#2563eb'
+                }}
+              >
+                {feed.agencyBrand || activeAgency}
+              </span>
             </div>
 
             {/* Toggle enabled */}

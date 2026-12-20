@@ -77,6 +77,7 @@ function formatMonthLabel(monthKey) {
 
 export default function EditorialPlanner({
   clients = [],
+  activeAgency = 'ShinyUp',
   initialClientId = '',
   onClientChange,
   onOpenIgFeed
@@ -131,12 +132,12 @@ export default function EditorialPlanner({
 
   const refreshSummaries = useCallback(async () => {
     try {
-      const res = await fetch('/api/ig-feed', { cache: 'no-store' });
+      const res = await fetch(`/api/ig-feed?brand=${encodeURIComponent(activeAgency)}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setFeedSummaries(Array.isArray(data) ? data : []);
         if (!selectedClientId && !initialClientId) {
-          if (data.length > 0) {
+          if (data.length > 0 && clients.some((c) => c.id === data[0].clientId)) {
             setSelectedClientId(data[0].clientId);
           } else if (clients.length > 0) {
             const first = clients.find((c) => c.status !== 'NASCOSTO' && c.status !== 'OBSOLETO') || clients[0];
@@ -145,7 +146,7 @@ export default function EditorialPlanner({
         }
       }
     } catch {}
-  }, [selectedClientId, initialClientId, clients]);
+  }, [activeAgency, selectedClientId, initialClientId, clients]);
 
   useEffect(() => {
     refreshSummaries();
@@ -612,24 +613,6 @@ export default function EditorialPlanner({
 
           {feed && (
             <>
-              {/* Brand Toggle ShinyUp / Daphlab */}
-              <div className={styles.brandSwitch} title="Brand con cui viene mostrata la pagina di approvazione cliente">
-                <button
-                  type="button"
-                  className={`${styles.brandBtn} ${(feed.agencyBrand || 'ShinyUp') === 'ShinyUp' ? styles.brandBtnShiny : ''}`}
-                  onClick={() => updateFeedSettings({ agencyBrand: 'ShinyUp' }, 'Brand cliente impostato su ShinyUp')}
-                >
-                  ShinyUp
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.brandBtn} ${feed.agencyBrand === 'Daphlab' ? styles.brandBtnDaph : ''}`}
-                  onClick={() => updateFeedSettings({ agencyBrand: 'Daphlab' }, 'Brand cliente impostato su Daphlab')}
-                >
-                  Daphlab
-                </button>
-              </div>
-
               {/* View Switch Table / Calendar */}
               <div className={styles.viewSwitch}>
                 <button
@@ -1419,24 +1402,14 @@ export default function EditorialPlanner({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 8, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', marginBottom: 12 }}>
               <div>
                 <div style={{ fontWeight: 700, fontSize: 13 }}>Brand pagina cliente</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Logo e colori mostrati al cliente</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Impostato automaticamente sull&apos;agenzia del cliente</div>
               </div>
-              <div className={styles.brandSwitch}>
-                <button
-                  type="button"
-                  className={`${styles.brandBtn} ${(feed.agencyBrand || 'ShinyUp') === 'ShinyUp' ? styles.brandBtnShiny : ''}`}
-                  onClick={() => updateFeedSettings({ agencyBrand: 'ShinyUp' }, 'Brand impostato su ShinyUp')}
-                >
-                  ShinyUp
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.brandBtn} ${feed.agencyBrand === 'Daphlab' ? styles.brandBtnDaph : ''}`}
-                  onClick={() => updateFeedSettings({ agencyBrand: 'Daphlab' }, 'Brand impostato su Daphlab')}
-                >
-                  Daphlab
-                </button>
-              </div>
+              <span
+                className={`${styles.brandBtn} ${(feed.agencyBrand || activeAgency) === 'Daphlab' ? styles.brandBtnDaph : styles.brandBtnShiny}`}
+                style={{ cursor: 'default' }}
+              >
+                {feed.agencyBrand || activeAgency}
+              </span>
             </div>
 
             <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>

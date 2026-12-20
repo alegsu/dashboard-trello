@@ -11,6 +11,8 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const startStr = searchParams.get('start');
     const endStr = searchParams.get('end');
+    const brand = searchParams.get('brand');
+    const validBrand = brand === 'ShinyUp' || brand === 'Daphlab' ? brand : null;
 
     if (!startStr || !endStr) {
       return NextResponse.json({ error: 'Parametri start e end richiesti' }, { status: 400 });
@@ -24,7 +26,8 @@ export async function GET(request) {
         scheduledDate: {
           gte: startDate,
           lte: endDate
-        }
+        },
+        ...(validBrand ? { feed: { client: { agencyBrand: validBrand } } } : {})
       },
       include: {
         feed: {

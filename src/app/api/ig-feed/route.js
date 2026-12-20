@@ -4,12 +4,17 @@ import { buildMediaProxyUrl, needsProxy } from '@/utils/igFeed';
 
 export const dynamic = 'force-dynamic';
 
-// Lista tutti i feed Instagram configurati (con conteggio post e info base per il selettore)
-export async function GET() {
+// Lista tutti i feed Instagram configurati (filtrati per brand agenzia se fornito)
+export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const brand = searchParams.get('brand');
+    const validBrand = brand === 'ShinyUp' || brand === 'Daphlab' ? brand : null;
+
     const feeds = await prisma.instagramFeed.findMany({
+      where: validBrand ? { client: { agencyBrand: validBrand } } : undefined,
       include: {
-        client: { select: { id: true, name: true, color: true, status: true } },
+        client: { select: { id: true, name: true, color: true, status: true, agencyBrand: true } },
         _count: { select: { posts: true } },
         posts: {
           select: { approvalStatus: true }
