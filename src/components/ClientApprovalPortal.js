@@ -259,20 +259,17 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
               <div>
                 <h1 className={styles.brandTitle}>{brandName}</h1>
                 <div className={styles.brandSub}>
-                  <span>Revisione &amp; Approvazione Contenuti</span>
-                  <span className={styles.agencyPill}>
-                    {isDaphlab ? (
-                      <>
-                        <span className={styles.daphlabMark}>D</span>
-                        <span>Daphlab</span>
-                      </>
-                    ) : (
-                      <>
-                        <img src="/logo.png" alt="ShinyUp" className={styles.agencyPillLogo} />
-                        <span>ShinyUp</span>
-                      </>
-                    )}
-                  </span>
+                  <span>Tool Piano Editoriale by</span>
+                  {isDaphlab ? (
+                    <span className={`${styles.agencyPill} ${styles.agencyPillDaphlab}`}>
+                      <span className={styles.daphlabMark}>D</span>
+                      <span>Daphlab</span>
+                    </span>
+                  ) : (
+                    <span className={styles.agencyPill} title="ShinyUp">
+                      <img src="/logo.png" alt="ShinyUp" className={styles.agencyPillLogo} />
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -488,6 +485,12 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                           <div className={styles.statusTitleLocked}>
                             <CheckCircle2 size={18} />
                             <span>APPROVATO</span>
+                            {post.publishStatus === 'SCHEDULED' && (
+                              <span className={styles.schedPill}>🗓️ Schedulato</span>
+                            )}
+                            {post.publishStatus === 'PUBLISHED' && (
+                              <span className={styles.schedPill}>🚀 Pubblicato</span>
+                            )}
                           </div>
                           <span className={styles.timestampPill}>
                             <Calendar size={12} />
@@ -641,18 +644,18 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
         {/* Co-Branded Agency Footer */}
         <footer className={styles.portalFooter}>
-          <span>Area revisione e approvazione contenuti · {brandName}</span>
+          <span>{brandName} · Approvazione Contenuti</span>
           <span className={styles.portalFooterBrand}>
+            <span style={{ fontWeight: 500, color: 'var(--ap-mut)' }}>Tool Piano Editoriale by</span>
             {isDaphlab ? (
-              <>
+              <span className={`${styles.agencyPill} ${styles.agencyPillDaphlab}`}>
                 <span className={styles.daphlabMark}>D</span>
-                <span>A cura di Daphlab</span>
-              </>
+                <span>Daphlab</span>
+              </span>
             ) : (
-              <>
+              <span className={styles.agencyPill} title="ShinyUp">
                 <img src="/logo.png" alt="ShinyUp" className={styles.agencyPillLogo} />
-                <span>A cura di ShinyUp</span>
-              </>
+              </span>
             )}
           </span>
         </footer>

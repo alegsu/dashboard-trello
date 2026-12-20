@@ -470,7 +470,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.75.0
+              v2.75.1
             </span>
           </div>
 
@@ -1256,7 +1256,14 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                   }}
                 />
               ) : socialSubView === 'calendar' ? (
-                <SocialCalendar clients={initialClients} users={initialMembers} />
+                <SocialCalendar
+                  clients={initialClients}
+                  users={initialMembers}
+                  onOpenPlanner={(cid) => {
+                    if (cid) setIgFeedClientId(cid);
+                    setSocialSubView('planner');
+                  }}
+                />
               ) : (
                 <div style={{ padding: '0 0.8rem 1rem' }}>
                   <InstagramFeedEditor
@@ -1398,7 +1405,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.75.0
+              v2.75.1
             </div>
           </div>
         </div>

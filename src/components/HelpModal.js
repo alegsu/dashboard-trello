@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🗓️ v2.75.1 — Calendario Multi-Cliente Unificato con Stato Preview &amp; SCHEDULATO + Fix Header Logo ShinyUp</h4>
+                <ul style={noteUlStyle}>
+                  <li>📅 <strong>Calendario Multi-Cliente Unificato:</strong> Mostra ora in tempo reale <strong>tutti i contenuti editoriali di tutti i clienti</strong> (con selettore multi-cliente per filtrare uno, alcuni o tutti i clienti, per brand ShinyUp/Daphlab, collaboratore o stato), completi di miniatura, drag &amp; drop per spostare le date ed etichetta ben visibile presa dal preview condiviso col cliente: <code>📝 BOZZA</code>, <code>⏳ DA CONFERMARE</code>, <code>✅ CONFERMATO</code>, <code>✏️ DA MODIFICARE</code>, <code>🗓️ SCHEDULATO</code> e <code>🚀 PUBBLICATO</code> — con aggiornamento 1-click diretto dalla scheda!</li>
+                  <li>✨ <strong>Header Portale Cliente Pulito &amp; Leggibile:</strong> Rimosso il testo ridondante &quot;ShinyUp ShinyUp&quot;; ora l&apos;intestazione e il footer mostrano chiaramente <em>Tool Piano Editoriale by</em> seguito dal logo ShinyUp su badge scuro ad alto contrasto (o badge bordeaux Daphlab).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.75.0 — Nuovo Piano Editoriale Interno, Brand ShinyUp/Daphlab sul Portale Cliente &amp; URL Diretti per Tool</h4>
                 <ul style={noteUlStyle}>
                   <li>📋 <strong>Piano Editoriale Interno (alternativa completa a Google Sheet):</strong> Nuova vista <strong>📋 Piano Editoriale</strong> dentro <em>Social</em> con modalità <strong>Tabella Smart</strong> e <strong>Calendario Mensile Visuale</strong>: pulsanti rapidi per canali (<code>IG / FB / LI / TT</code>), tendine per Formato, Obiettivo, Topic e Stato, upload foto/video con 1 click, toggle ADV, link Drive, piano Stories, note interne del team, generazione bozze e traduzione EN con AI — tutto sincronizzato in tempo reale con la Griglia IG interna, l&apos;importazione da Google Sheet e il Portale Approvazione Cliente!</li>

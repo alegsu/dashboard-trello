@@ -45,8 +45,8 @@ const TOPIC_PRESETS = [
 
 const PUBLISH_STATUS_OPTIONS = [
   { id: 'DRAFT', label: '📝 Bozza' },
-  { id: 'READY', label: '✅ Bozza pronta' },
-  { id: 'SCHEDULED', label: '🗓️ Programmato' },
+  { id: 'READY', label: '✅ Pronto' },
+  { id: 'SCHEDULED', label: '🗓️ Schedulato' },
   { id: 'PUBLISHED', label: '🚀 Pubblicato' }
 ];
 
@@ -213,7 +213,8 @@ export default function EditorialPlanner({
       if (statusFilter === 'approved' && p.approvalStatus !== 'APPROVED') return false;
       if (statusFilter === 'changes' && p.approvalStatus !== 'CHANGES') return false;
       if (statusFilter === 'pending' && p.approvalStatus !== 'PENDING') return false;
-      if (statusFilter === 'draft' && (p.approvalStatus !== 'DRAFT' || p.publishStatus === 'PUBLISHED')) return false;
+      if (statusFilter === 'draft' && (p.approvalStatus !== 'DRAFT' || p.publishStatus === 'PUBLISHED' || p.publishStatus === 'SCHEDULED')) return false;
+      if (statusFilter === 'scheduled' && p.publishStatus !== 'SCHEDULED') return false;
       if (statusFilter === 'published' && p.publishStatus !== 'PUBLISHED') return false;
       if (q) {
         const hay = `${p.caption} ${p.captionEn} ${p.topic} ${p.objective} ${p.formatLabel} ${p.channels} ${p.storiesNote} ${p.internalNote} ${p.clientNote}`.toLowerCase();
@@ -225,17 +226,18 @@ export default function EditorialPlanner({
 
   // Stats
   const stats = useMemo(() => {
-    let draft = 0, pending = 0, approved = 0, changes = 0, published = 0;
+    let draft = 0, pending = 0, approved = 0, changes = 0, scheduled = 0, published = 0;
     for (const p of allPosts) {
       if (monthFilter !== 'ALL' && (!p.scheduledDate || !p.scheduledDate.startsWith(monthFilter))) continue;
       if (p.approvalStatus === 'APPROVED') approved++;
       else if (p.approvalStatus === 'CHANGES') changes++;
       else if (p.approvalStatus === 'PENDING') pending++;
       else draft++;
+      if (p.publishStatus === 'SCHEDULED') scheduled++;
       if (p.publishStatus === 'PUBLISHED') published++;
     }
     const total = draft + pending + approved + changes;
-    return { total, draft, pending, approved, changes, published };
+    return { total, draft, pending, approved, changes, scheduled, published };
   }, [allPosts, monthFilter]);
 
   // Patch single post helper
@@ -714,9 +716,10 @@ export default function EditorialPlanner({
               {[
                 { id: 'all', label: `Tutti (${stats.total})` },
                 { id: 'draft', label: `📝 Bozze (${stats.draft})` },
-                { id: 'pending', label: `⏳ In approvazione (${stats.pending})` },
-                { id: 'approved', label: `✅ Approvati (${stats.approved})` },
+                { id: 'pending', label: `⏳ Da confermare (${stats.pending})` },
+                { id: 'approved', label: `✅ Confermati (${stats.approved})` },
                 { id: 'changes', label: `✏️ Modifiche (${stats.changes})` },
+                { id: 'scheduled', label: `🗓️ Schedulati (${stats.scheduled})` },
                 { id: 'published', label: `🚀 Pubblicati (${stats.published})` }
               ].map((k) => (
                 <button

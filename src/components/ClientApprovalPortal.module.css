@@ -83,18 +83,25 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px 2px 7px;
-  border-radius: 999px;
-  background: var(--ap-brand-soft);
-  border: 1px solid var(--ap-brand-border);
-  color: var(--ap-brand-text);
-  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  color: #ffffff;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+}
+
+.agencyPillDaphlab {
+  background: #6d2e37;
+  border-color: #541f27;
+  color: #ffffff;
 }
 
 .agencyPillLogo {
-  height: 15px;
+  height: 16px;
   width: auto;
   object-fit: contain;
   display: block;
@@ -106,11 +113,28 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  background: #6d2e37;
+  background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
   font-size: 10px;
   font-weight: 900;
   font-family: Georgia, serif;
+}
+
+.schedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.38);
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.shellDark .schedPill {
+  color: #a5b4fc;
 }
 
 .portalFooter {
@@ -211,18 +235,22 @@
 
 .brandTitle {
   margin: 0;
-  font-size: 18px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .brandSub {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--ap-mut);
   flex-wrap: wrap;
+  margin-top: 3px;
 }
 
 .shieldPill {
