@@ -18,6 +18,17 @@ export async function PUT(request, { params }) {
 
     const data = {};
     if (body.type !== undefined && ['post', 'reel'].includes(body.type)) data.type = body.type;
+    if (body.formatLabel !== undefined) data.formatLabel = String(body.formatLabel);
+    if (body.channels !== undefined) data.channels = String(body.channels);
+    if (body.topic !== undefined) data.topic = String(body.topic);
+    if (body.objective !== undefined) data.objective = String(body.objective);
+    if (body.storiesNote !== undefined) data.storiesNote = String(body.storiesNote);
+    if (body.driveUrl !== undefined) data.driveUrl = String(body.driveUrl);
+    if (body.internalNote !== undefined) data.internalNote = String(body.internalNote);
+    if (body.isAdv !== undefined) data.isAdv = Boolean(body.isAdv);
+    if (body.publishStatus !== undefined && ['DRAFT', 'READY', 'SCHEDULED', 'PUBLISHED'].includes(body.publishStatus)) {
+      data.publishStatus = body.publishStatus;
+    }
     if (body.showInGrid !== undefined) data.showInGrid = Boolean(body.showInGrid);
     if (body.caption !== undefined) data.caption = String(body.caption);
     if (body.captionEn !== undefined) data.captionEn = String(body.captionEn);
@@ -76,7 +87,7 @@ export async function PUT(request, { params }) {
     const feed = await prisma.instagramFeed.findUnique({
       where: { id: existing.feedId },
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });

@@ -2468,6 +2468,44 @@ export default function InstagramFeedEditor({
               Invia questo link al cliente (via WhatsApp o Email): vedrà i contenuti uno per uno in un <strong>portale di approvazione dedicato</strong> (senza interfaccia Instagram). Una volta confermata l&apos;approvazione, giorno e orario vengono registrati e il cliente <strong>non potrà più modificare nulla</strong>.
             </p>
 
+            {/* Brand agenzia sul portale cliente (ShinyUp / Daphlab) */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 8, background: 'var(--ig-hl)', border: '1px solid var(--ig-line)', marginBottom: 10 }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Brand pagina cliente</div>
+                <div style={{ fontSize: 11, color: 'var(--ig-mut)' }}>Scegli con quale agenzia brandizzare il portale</div>
+              </div>
+              <div style={{ display: 'inline-flex', gap: 6 }}>
+                {['ShinyUp', 'Daphlab'].map((b) => {
+                  const active = (feed.agencyBrand || 'ShinyUp') === b;
+                  return (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => updateShareSettings({ agencyBrand: b })}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 7,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border: active
+                          ? `1.5px solid ${b === 'Daphlab' ? '#8b3a46' : '#3b82f6'}`
+                          : '1px solid var(--ig-line)',
+                        background: active
+                          ? (b === 'Daphlab' ? 'rgba(139, 58, 70, 0.16)' : 'rgba(59, 130, 246, 0.14)')
+                          : 'transparent',
+                        color: active
+                          ? (b === 'Daphlab' ? '#9b3d4b' : '#2563eb')
+                          : 'var(--ig-ink)'
+                      }}
+                    >
+                      {b}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Toggle enabled */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 8, background: 'var(--ig-hl)', border: '1px solid var(--ig-line)', marginBottom: 14 }}>
               <span style={{ fontWeight: 600, fontSize: 13 }}>Link pubblico attivo</span>

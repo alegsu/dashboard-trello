@@ -11,7 +11,7 @@ export async function GET(request, { params }) {
     const { clientId } = await params;
     const client = await prisma.client.findUnique({
       where: { id: clientId },
-      select: { id: true, name: true }
+      select: { id: true, name: true, agencyBrand: true }
     });
     if (!client) {
       return NextResponse.json({ error: 'Cliente non trovato' }, { status: 404 });
@@ -20,7 +20,7 @@ export async function GET(request, { params }) {
     let feed = await prisma.instagramFeed.findUnique({
       where: { clientId },
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });
@@ -42,7 +42,7 @@ export async function GET(request, { params }) {
           shareMode: 'APPROVE'
         },
         include: {
-          client: { select: { id: true, name: true } },
+          client: { select: { id: true, name: true, agencyBrand: true } },
           posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
         }
       });
@@ -124,11 +124,18 @@ export async function PUT(request, { params }) {
       updateData.highlights = JSON.stringify(normalized);
     }
 
+    if (body.agencyBrand !== undefined && ['ShinyUp', 'Daphlab'].includes(body.agencyBrand)) {
+      await prisma.client.update({
+        where: { id: clientId },
+        data: { agencyBrand: body.agencyBrand }
+      });
+    }
+
     const updated = await prisma.instagramFeed.update({
       where: { clientId },
       data: updateData,
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });

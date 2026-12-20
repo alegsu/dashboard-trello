@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.75.0 — Nuovo Piano Editoriale Interno, Brand ShinyUp/Daphlab sul Portale Cliente &amp; URL Diretti per Tool</h4>
+                <ul style={noteUlStyle}>
+                  <li>📋 <strong>Piano Editoriale Interno (alternativa completa a Google Sheet):</strong> Nuova vista <strong>📋 Piano Editoriale</strong> dentro <em>Social</em> con modalità <strong>Tabella Smart</strong> e <strong>Calendario Mensile Visuale</strong>: pulsanti rapidi per canali (<code>IG / FB / LI / TT</code>), tendine per Formato, Obiettivo, Topic e Stato, upload foto/video con 1 click, toggle ADV, link Drive, piano Stories, note interne del team, generazione bozze e traduzione EN con AI — tutto sincronizzato in tempo reale con la Griglia IG interna, l&apos;importazione da Google Sheet e il Portale Approvazione Cliente!</li>
+                  <li>🎨 <strong>Portale Cliente Brandizzato ShinyUp / Daphlab:</strong> Ogni cliente può essere associato al brand <strong>ShinyUp</strong> o <strong>Daphlab</strong> (dalla Rubrica Clienti, dal Piano Editoriale o dal pannello Condividi): la pagina cliente si adatta automaticamente con barra cromatica, badge e firma agenzia dedicata.</li>
+                  <li>🔗 <strong>URL Diretti per ogni Tool del Gestionale:</strong> L&apos;indirizzo nella barra del browser ora si aggiorna in tempo reale (es. <code>?tool=ped&amp;client=...</code>, <code>?tool=feed</code>, <code>?tool=crm</code>, <code>?tool=kanban&amp;board=...</code>): puoi salvare i preferiti, inviare link diretti ai colleghi, usare Indietro/Avanti e ricaricare la pagina restando esattamente dove stavi lavorando!</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>✨ v2.74.2 — Tono Snello e Naturale nel Portale Approvazione Cliente</h4>
                 <ul style={noteUlStyle}>
                   <li>💬 <strong>Copy più leggero e accogliente:</strong> Rimossi gli avvisi rigidi e burocratici (<em>&quot;bloccato definitivamente&quot;, &quot;azione irreversibile&quot;</em>) mantenendo invariato il blocco tecnico lato server e la registrazione di nome, giorno e ora. Ora la conferma mostra una frase chiara e snella (<em>&quot;Confermando l&apos;approvazione il contenuto passa subito in preparazione per la schedulazione&quot;</em>).</li>

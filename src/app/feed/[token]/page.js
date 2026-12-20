@@ -31,7 +31,7 @@ export default async function PublicFeedPage({ params, searchParams }) {
   const feed = await prisma.instagramFeed.findUnique({
     where: { shareToken: token },
     include: {
-      client: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, agencyBrand: true } },
       posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
     }
   });

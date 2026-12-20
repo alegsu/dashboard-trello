@@ -75,7 +75,7 @@ export async function POST(request, { params }) {
     const refreshed = await prisma.instagramFeed.findUnique({
       where: { id: feed.id },
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });

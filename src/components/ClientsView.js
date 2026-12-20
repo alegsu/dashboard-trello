@@ -51,6 +51,7 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
   const [claudeUrl, setClaudeUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [color, setColor] = useState('');
+  const [agencyBrand, setAgencyBrand] = useState('ShinyUp');
   const [status, setStatus] = useState('CLIENTE');
   const [selectedCollaboratorIds, setSelectedCollaboratorIds] = useState([]);
   const [collaboratorSearch, setCollaboratorSearch] = useState('');
@@ -474,6 +475,7 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
     setClaudeUrl(c.claudeUrl || '');
     setNotes(c.notes || '');
     setColor(c.color || '');
+    setAgencyBrand(c.agencyBrand || 'ShinyUp');
     setStatus(c.status || 'CLIENTE');
     setMergeTargetId('');
     setSelectedCollaboratorIds((c.collaborators || []).map(u => u.id));
@@ -548,6 +550,7 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
           claudeUrl,
           notes,
           color,
+          agencyBrand,
           status,
           socialPlan: JSON.stringify(socialPlan),
           pedSheets: JSON.stringify(pedSheets),
@@ -867,6 +870,18 @@ export default function ClientsView({ clients: initialClients, cards = [], membe
                   />
                 </div>
                 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', flex: 0.9 }}>
+                  <label style={{ fontWeight: 'bold', fontSize: '0.85rem' }}>Brand Agenzia</label>
+                  <select
+                    value={agencyBrand}
+                    onChange={e => setAgencyBrand(e.target.value)}
+                    style={{ padding: '0.4rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: '1rem', fontWeight: 600 }}
+                  >
+                    <option value="ShinyUp">🔵 ShinyUp</option>
+                    <option value="Daphlab">🍷 Daphlab</option>
+                  </select>
+                </div>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', flex: 1 }}>
                   <label style={{ fontWeight: 'bold', fontSize: '0.85rem' }}>Stato</label>
                   <select 

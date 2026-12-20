@@ -40,21 +40,29 @@ export async function POST(request, { params }) {
     const created = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (!item.mediaUrl) continue;
       const isVideo = Boolean(item.mediaMime?.startsWith('video/'));
       const post = await prisma.instagramFeedPost.create({
         data: {
           feedId: feed.id,
           type: item.type || (isVideo ? 'reel' : 'post'),
+          formatLabel: item.formatLabel ? String(item.formatLabel) : '',
+          channels: item.channels ? String(item.channels) : 'IG',
+          topic: item.topic ? String(item.topic) : '',
+          objective: item.objective ? String(item.objective) : '',
+          storiesNote: item.storiesNote ? String(item.storiesNote) : '',
+          driveUrl: item.driveUrl ? String(item.driveUrl) : '',
+          internalNote: item.internalNote ? String(item.internalNote) : '',
+          isAdv: Boolean(item.isAdv),
+          publishStatus: ['DRAFT', 'READY', 'SCHEDULED', 'PUBLISHED'].includes(item.publishStatus) ? item.publishStatus : 'DRAFT',
           showInGrid: item.showInGrid !== undefined ? Boolean(item.showInGrid) : true,
-          mediaUrl: String(item.mediaUrl),
+          mediaUrl: item.mediaUrl ? String(item.mediaUrl) : '',
           thumbUrl: item.thumbUrl ? String(item.thumbUrl) : null,
           posterUrl: item.posterUrl ? String(item.posterUrl) : null,
           mediaMime: item.mediaMime ? String(item.mediaMime) : null,
           caption: item.caption ? String(item.caption) : '',
           captionEn: item.captionEn ? String(item.captionEn) : '',
           location: item.location ? String(item.location) : '',
-          scheduledDate: item.scheduledDate ? new Date(item.scheduledDate) : null,
+          scheduledDate: item.scheduledDate ? new Date(`${String(item.scheduledDate).slice(0, 10)}T12:00:00Z`) : null,
           approvalStatus: item.approvalStatus || 'DRAFT',
           clientNote: item.clientNote ? String(item.clientNote) : '',
           order: i
@@ -66,7 +74,7 @@ export async function POST(request, { params }) {
     const updatedFeed = await prisma.instagramFeed.findUnique({
       where: { id: feed.id },
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });

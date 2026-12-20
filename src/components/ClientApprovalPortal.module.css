@@ -19,6 +19,11 @@
   --ap-pend-border: #bfdbfe;
   --ap-danger: #dc2626;
   --ap-danger-bg: #fef2f2;
+  --ap-brand-accent: #2563eb;
+  --ap-brand-bar: linear-gradient(90deg, #0f172a 0%, #3b82f6 55%, #a1bdcf 100%);
+  --ap-brand-soft: rgba(59, 130, 246, 0.1);
+  --ap-brand-border: rgba(59, 130, 246, 0.28);
+  --ap-brand-text: #1e40af;
 
   height: 100vh;
   height: 100dvh;
@@ -51,6 +56,98 @@
   --ap-pend-border: rgba(59, 130, 246, 0.35);
   --ap-danger: #f87171;
   --ap-danger-bg: rgba(239, 68, 68, 0.14);
+  --ap-brand-text: #a1bdcf;
+}
+
+.shellDaphlab {
+  --ap-brand-accent: #7a2e3a;
+  --ap-brand-bar: linear-gradient(90deg, #3e141c 0%, #7a2e3a 55%, #c97b84 100%);
+  --ap-brand-soft: rgba(122, 46, 58, 0.1);
+  --ap-brand-border: rgba(122, 46, 58, 0.32);
+  --ap-brand-text: #7a2e3a;
+}
+
+.shellDark.shellDaphlab {
+  --ap-brand-soft: rgba(196, 108, 120, 0.16);
+  --ap-brand-border: rgba(196, 108, 120, 0.42);
+  --ap-brand-text: #f4a2ad;
+}
+
+.brandAccentStrip {
+  height: 4px;
+  width: 100%;
+  background: var(--ap-brand-bar);
+}
+
+.agencyPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 7px;
+  border-radius: 999px;
+  background: var(--ap-brand-soft);
+  border: 1px solid var(--ap-brand-border);
+  color: var(--ap-brand-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.agencyPillLogo {
+  height: 15px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.daphlabMark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: #6d2e37;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  font-family: Georgia, serif;
+}
+
+.portalFooter {
+  max-width: 1080px;
+  margin: 28px auto 0;
+  padding: 18px 20px 8px;
+  border-top: 1px solid var(--ap-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ap-mut);
+}
+
+.portalFooterBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--ap-brand-text);
+}
+
+.mediaPlaceholder {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--ap-soft);
+  color: var(--ap-mut);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* Sticky Top Header */

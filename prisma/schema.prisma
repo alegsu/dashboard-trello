@@ -197,6 +197,7 @@ model Client {
   socialPlan    String? @db.Text // JSON for weekly social media calendar plan
   pedSheets     String? @db.Text // JSON for per-month Google Sheet links {"YYYY-MM": "url"}
   color         String? // Hex color code for the client row
+  agencyBrand   String   @default("ShinyUp") // "ShinyUp" | "Daphlab"
   status        String   @default("CLIENTE") // CLIENTE, OBSOLETO, PROSPECT
   
   projects    Project[]
@@ -530,6 +531,15 @@ model InstagramFeedPost {
   feedId         String
   feed           InstagramFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
   type           String        @default("post") // post, reel
+  formatLabel    String        @default("") // es. FOTO, CAROSELLO, REEL, FOTO + GRAFICA, STORIES
+  channels       String        @default("IG") // es. "IG, FB, LI, TT"
+  topic          String        @default("") // es. "2 - Lifestyle", "4 - Destinazioni"
+  objective      String        @default("") // es. "AWARENESS", "ENGAGEMENT", "INFORMARE", "CONVERTIRE"
+  storiesNote    String        @default("") @db.Text // Piano stories abbinato
+  driveUrl       String        @default("") @db.Text // Link cartella/file materiali
+  internalNote   String        @default("") @db.Text // Note interne agenzia (non visibili al cliente)
+  isAdv          Boolean       @default(false) // Contenuto sponsorizzato
+  publishStatus  String        @default("DRAFT") // DRAFT, READY, SCHEDULED, PUBLISHED
   showInGrid     Boolean       @default(true)
   mediaUrl       String        @db.Text
   thumbUrl       String?       @db.Text

@@ -238,11 +238,14 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
   };
 
   const brandName = feed?.displayName || feed?.clientName || 'Cliente';
+  const agencyBrand = feed?.agencyBrand === 'Daphlab' ? 'Daphlab' : 'ShinyUp';
+  const isDaphlab = agencyBrand === 'Daphlab';
 
   return (
-    <div className={`${styles.shell} ${theme === 'dark' ? styles.shellDark : ''}`}>
+    <div className={`${styles.shell} ${theme === 'dark' ? styles.shellDark : ''} ${isDaphlab ? styles.shellDaphlab : ''}`}>
       {/* Sticky Top Header */}
       <header className={styles.topBar}>
+        <div className={styles.brandAccentStrip} />
         <div className={styles.topBarInner}>
           <div className={styles.brandRow}>
             <div className={styles.brandLeft}>
@@ -257,6 +260,19 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                 <h1 className={styles.brandTitle}>{brandName}</h1>
                 <div className={styles.brandSub}>
                   <span>Revisione &amp; Approvazione Contenuti</span>
+                  <span className={styles.agencyPill}>
+                    {isDaphlab ? (
+                      <>
+                        <span className={styles.daphlabMark}>D</span>
+                        <span>Daphlab</span>
+                      </>
+                    ) : (
+                      <>
+                        <img src="/logo.png" alt="ShinyUp" className={styles.agencyPillLogo} />
+                        <span>ShinyUp</span>
+                      </>
+                    )}
+                  </span>
                 </div>
               </div>
             </div>
@@ -410,17 +426,24 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                   className={`${styles.postCard} ${isLocked ? styles.postCardLocked : ''} ${isChanges ? styles.postCardChanges : ''}`}
                 >
                   {/* Left: Visual Media */}
-                  <div className={styles.mediaCol} onClick={() => setLightboxPost(post)}>
-                    {post.isVideo ? (
-                      <video
-                        src={post.mediaSrc}
-                        poster={post.posterSrc || post.thumbSrc || undefined}
-                        controls
-                        playsInline
-                        onClick={(e) => e.stopPropagation()}
-                      />
+                  <div className={styles.mediaCol} onClick={() => { if (post.mediaSrc) setLightboxPost(post); }}>
+                    {post.mediaSrc ? (
+                      post.isVideo ? (
+                        <video
+                          src={post.mediaSrc}
+                          poster={post.posterSrc || post.thumbSrc || undefined}
+                          controls
+                          playsInline
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      ) : (
+                        <img src={post.mediaSrc || post.thumbSrc} alt="" loading="lazy" />
+                      )
                     ) : (
-                      <img src={post.mediaSrc || post.thumbSrc} alt="" loading="lazy" />
+                      <div className={styles.mediaPlaceholder}>
+                        <ImageIcon size={28} />
+                        <span>Visual in preparazione</span>
+                      </div>
                     )}
 
                     <div className={styles.mediaBadgesTop}>
@@ -430,7 +453,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                       </span>
                       <span className={styles.mediaChip}>
                         {post.type === 'reel' ? <Film size={12} /> : <ImageIcon size={12} />}
-                        <span>{post.type === 'reel' ? 'Reel' : 'Post'}</span>
+                        <span>{post.formatLabel || (post.type === 'reel' ? 'Reel' : 'Post')}</span>
                       </span>
                     </div>
 
@@ -440,7 +463,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                         <span>APPROVATO</span>
                       </div>
                     ) : (
-                      !post.isVideo && (
+                      post.mediaSrc && !post.isVideo && (
                         <span className={styles.zoomHint}>
                           <Maximize2 size={11} /> Ingrandisci
                         </span>
@@ -615,6 +638,24 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
             })}
           </div>
         )}
+
+        {/* Co-Branded Agency Footer */}
+        <footer className={styles.portalFooter}>
+          <span>Area revisione e approvazione contenuti · {brandName}</span>
+          <span className={styles.portalFooterBrand}>
+            {isDaphlab ? (
+              <>
+                <span className={styles.daphlabMark}>D</span>
+                <span>A cura di Daphlab</span>
+              </>
+            ) : (
+              <>
+                <img src="/logo.png" alt="ShinyUp" className={styles.agencyPillLogo} />
+                <span>A cura di ShinyUp</span>
+              </>
+            )}
+          </span>
+        </footer>
       </main>
 
       {/* CLEAN CONFIRMATION MODAL */}

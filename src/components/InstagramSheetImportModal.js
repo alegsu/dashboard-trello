@@ -466,8 +466,22 @@ export default function InstagramSheetImportModal({
               if (aiGeneratedMap[p.tempId].captionEn) finalCaptionEn = aiGeneratedMap[p.tempId].captionEn;
             }
 
+            const statusUpper = String(p.statusRaw || '').toUpperCase();
+            let publishStatus = 'DRAFT';
+            if (statusUpper.includes('PUBBLICAT')) publishStatus = 'PUBLISHED';
+            else if (statusUpper.includes('PROGRAMMAT')) publishStatus = 'SCHEDULED';
+            else if (statusUpper.includes('PRONTA') || statusUpper.includes('APPROVAT')) publishStatus = 'READY';
+
             readyPosts[idx] = {
               type: getEffectiveType(p),
+              formatLabel: p.formatRaw || (getEffectiveType(p) === 'reel' ? 'REEL' : 'FOTO'),
+              channels: p.socialRaw || 'IG',
+              topic: (p.topic || '').replace(/\s+/g, ' ').trim(),
+              objective: (p.objective || '').trim(),
+              storiesNote: (p.stories || '').trim(),
+              driveUrl: p.driveLink || '',
+              internalNote: (p.note || '').trim(),
+              publishStatus,
               showInGrid: true,
               mediaUrl: uploaded.mediaUrl,
               thumbUrl: uploaded.thumbUrl,

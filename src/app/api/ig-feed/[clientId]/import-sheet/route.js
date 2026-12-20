@@ -91,6 +91,14 @@ export async function POST(request, { params }) {
             where: { id: match.id },
             data: {
               type: item.type === 'reel' ? 'reel' : 'post',
+              ...(item.formatLabel !== undefined && { formatLabel: String(item.formatLabel || '') }),
+              ...(item.channels !== undefined && { channels: String(item.channels || 'IG') }),
+              ...(item.topic !== undefined && { topic: String(item.topic || '') }),
+              ...(item.objective !== undefined && { objective: String(item.objective || '') }),
+              ...(item.storiesNote !== undefined && { storiesNote: String(item.storiesNote || '') }),
+              ...(item.driveUrl !== undefined && { driveUrl: String(item.driveUrl || '') }),
+              ...(item.internalNote !== undefined && { internalNote: String(item.internalNote || '') }),
+              ...(item.publishStatus !== undefined && ['DRAFT', 'READY', 'SCHEDULED', 'PUBLISHED'].includes(item.publishStatus) && { publishStatus: item.publishStatus }),
               mediaUrl: String(item.mediaUrl),
               thumbUrl: item.thumbUrl ? String(item.thumbUrl) : null,
               posterUrl: item.posterUrl ? String(item.posterUrl) : null,
@@ -108,6 +116,14 @@ export async function POST(request, { params }) {
             data: {
               feedId: feed.id,
               type: item.type === 'reel' ? 'reel' : 'post',
+              formatLabel: item.formatLabel ? String(item.formatLabel) : '',
+              channels: item.channels ? String(item.channels) : 'IG',
+              topic: item.topic ? String(item.topic) : '',
+              objective: item.objective ? String(item.objective) : '',
+              storiesNote: item.storiesNote ? String(item.storiesNote) : '',
+              driveUrl: item.driveUrl ? String(item.driveUrl) : '',
+              internalNote: item.internalNote ? String(item.internalNote) : '',
+              publishStatus: ['DRAFT', 'READY', 'SCHEDULED', 'PUBLISHED'].includes(item.publishStatus) ? item.publishStatus : 'DRAFT',
               showInGrid: item.showInGrid !== false,
               mediaUrl: String(item.mediaUrl),
               thumbUrl: item.thumbUrl ? String(item.thumbUrl) : null,
@@ -135,6 +151,14 @@ export async function POST(request, { params }) {
           data: {
             feedId: feed.id,
             type: item.type === 'reel' ? 'reel' : 'post',
+            formatLabel: item.formatLabel ? String(item.formatLabel) : '',
+            channels: item.channels ? String(item.channels) : 'IG',
+            topic: item.topic ? String(item.topic) : '',
+            objective: item.objective ? String(item.objective) : '',
+            storiesNote: item.storiesNote ? String(item.storiesNote) : '',
+            driveUrl: item.driveUrl ? String(item.driveUrl) : '',
+            internalNote: item.internalNote ? String(item.internalNote) : '',
+            publishStatus: ['DRAFT', 'READY', 'SCHEDULED', 'PUBLISHED'].includes(item.publishStatus) ? item.publishStatus : 'DRAFT',
             showInGrid: item.showInGrid !== false,
             mediaUrl: String(item.mediaUrl),
             thumbUrl: item.thumbUrl ? String(item.thumbUrl) : null,
@@ -180,7 +204,7 @@ export async function POST(request, { params }) {
     const updatedFeed = await prisma.instagramFeed.findUnique({
       where: { id: feed.id },
       include: {
-        client: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true, agencyBrand: true } },
         posts: { orderBy: [{ order: 'asc' }, { createdAt: 'desc' }] }
       }
     });

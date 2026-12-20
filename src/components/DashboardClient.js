@@ -17,6 +17,7 @@ import ClientNotebookModal from './ClientNotebookModal';
 import CardModal from './CardModal';
 import SocialCalendar from './SocialCalendar';
 import InstagramFeedEditor from './InstagramFeedEditor';
+import EditorialPlanner from './EditorialPlanner';
 import ArchiveView from './ArchiveView';
 import WelcomeToast from './WelcomeToast';
 import RogerMascot from './RogerMascot';
@@ -59,10 +60,74 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
   }, [initialBoards, currentUser]);
 
   const [view, setView] = useState(visibleBoards.length > 0 ? 'kanban' : 'settings'); 
-  const [socialSubView, setSocialSubView] = useState('calendar'); // 'calendar' | 'ig-feed'
+  const [socialSubView, setSocialSubView] = useState('planner'); // 'planner' | 'ig-feed' | 'calendar'
   const [igFeedClientId, setIgFeedClientId] = useState('');
   const [selectedBoardId, setSelectedBoardId] = useState(visibleBoards.length > 0 ? visibleBoards[0].id : '');
   const [isHydrated, setIsHydrated] = useState(false);
+
+  const toolSlugFromState = (v, sub) => {
+    if (v === 'social') {
+      if (sub === 'ig-feed') return 'feed';
+      if (sub === 'calendar') return 'calendario';
+      return 'ped';
+    }
+    const map = {
+      kanban: 'kanban',
+      projects: 'progetti',
+      clients: 'clienti',
+      accesses: 'accessi',
+      crm: 'crm',
+      management: 'management',
+      'my-tasks': 'giornata',
+      'boats-ai': 'barche-ai',
+      'eco-ai': 'eco-ai',
+      archive: 'archivio',
+      settings: 'impostazioni'
+    };
+    return map[v] || 'kanban';
+  };
+
+  const applyToolFromSearch = (searchStr) => {
+    const params = new URLSearchParams(searchStr);
+    const tool = (params.get('tool') || '').toLowerCase();
+    const clientParam = params.get('client');
+    if (clientParam) setIgFeedClientId(clientParam);
+
+    if (!tool) return false;
+    if (tool === 'ped' || tool === 'piano-editoriale') {
+      setView('social');
+      setSocialSubView('planner');
+      return true;
+    }
+    if (tool === 'feed' || tool === 'ig-feed') {
+      setView('social');
+      setSocialSubView('ig-feed');
+      return true;
+    }
+    if (tool === 'calendario' || tool === 'social') {
+      setView('social');
+      setSocialSubView('calendar');
+      return true;
+    }
+    const reverseMap = {
+      kanban: 'kanban',
+      progetti: 'projects',
+      clienti: 'clients',
+      accessi: 'accesses',
+      crm: 'crm',
+      management: 'management',
+      giornata: 'my-tasks',
+      'barche-ai': 'boats-ai',
+      'eco-ai': 'eco-ai',
+      archivio: 'archive',
+      impostazioni: 'settings'
+    };
+    if (reverseMap[tool]) {
+      setView(reverseMap[tool]);
+      return true;
+    }
+    return false;
+  };
 
   // Protezione tab personalizzati: se l'utente non ha accesso alla vista attiva, spostalo sul primo tab consentito
   useEffect(() => {
@@ -104,31 +169,67 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
 
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && visibleBoards.length > 0 && !isHydrated) {
+    if (typeof window !== 'undefined' && !isHydrated) {
       const urlParams = new URLSearchParams(window.location.search);
-      const urlBoardId = urlParams.get('boardId');
+      const urlBoardId = urlParams.get('board') || urlParams.get('boardId');
       const saved = localStorage.getItem('lastSelectedBoardId');
-      
-      if (urlBoardId && visibleBoards.find(b => b.id === urlBoardId)) {
-        setSelectedBoardId(urlBoardId);
-        localStorage.setItem('lastSelectedBoardId', urlBoardId);
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } else if (saved && visibleBoards.find(b => b.id === saved)) {
-        setSelectedBoardId(saved);
-      } else if (!visibleBoards.find(b => b.id === selectedBoardId)) {
-        setSelectedBoardId(visibleBoards[0].id);
+
+      applyToolFromSearch(window.location.search);
+
+      if (visibleBoards.length > 0) {
+        if (urlBoardId && visibleBoards.find(b => b.id === urlBoardId)) {
+          setSelectedBoardId(urlBoardId);
+          localStorage.setItem('lastSelectedBoardId', urlBoardId);
+        } else if (saved && visibleBoards.find(b => b.id === saved)) {
+          setSelectedBoardId(saved);
+        } else if (!visibleBoards.find(b => b.id === selectedBoardId)) {
+          setSelectedBoardId(visibleBoards[0].id);
+        }
       }
 
       const cardId = urlParams.get('card');
       if (cardId) {
         setGlobalCardId(cardId);
-        const url = new URL(window.location.href);
-        url.searchParams.delete('card');
-        window.history.replaceState({}, document.title, url);
       }
       setIsHydrated(true);
     }
   }, [visibleBoards, isHydrated, selectedBoardId]);
+
+  // Sincronizza l'URL del browser con il tool/cliente/bacheca attivo (link diretti, bookmark e F5!)
+  useEffect(() => {
+    if (!isHydrated || typeof window === 'undefined') return;
+    const slug = toolSlugFromState(view, socialSubView);
+    const params = new URLSearchParams();
+    params.set('tool', slug);
+    if (view === 'kanban' && selectedBoardId) {
+      params.set('board', selectedBoardId);
+    }
+    if (view === 'social' && (socialSubView === 'planner' || socialSubView === 'ig-feed') && igFeedClientId) {
+      params.set('client', igFeedClientId);
+    }
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      const currentTool = new URLSearchParams(window.location.search).get('tool');
+      if (currentTool && currentTool !== slug) {
+        window.history.pushState({ tool: slug }, '', nextUrl);
+      } else {
+        window.history.replaceState({ tool: slug }, '', nextUrl);
+      }
+    }
+  }, [isHydrated, view, socialSubView, selectedBoardId, igFeedClientId]);
+
+  // Supporta i pulsanti Indietro / Avanti del browser tra i tool
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      applyToolFromSearch(window.location.search);
+      const b = new URLSearchParams(window.location.search).get('board');
+      if (b && visibleBoards.find(x => x.id === b)) setSelectedBoardId(b);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [visibleBoards]);
 
   useEffect(() => {
     if (isHydrated && selectedBoardId && typeof window !== 'undefined') {
@@ -369,7 +470,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.74.2
+              v2.75.0
             </span>
           </div>
 
@@ -1096,19 +1197,19 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', padding: '0.6rem 1rem 0', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => setSocialSubView('calendar')}
+                  onClick={() => setSocialSubView('planner')}
                   style={{
                     padding: '0.45rem 1rem',
                     borderRadius: '8px',
-                    border: socialSubView === 'calendar' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
-                    background: socialSubView === 'calendar' ? 'var(--accent-primary)' : 'var(--bg-glass)',
-                    color: socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)',
+                    border: socialSubView === 'planner' ? '1px solid #10b981' : '1px solid var(--border-color)',
+                    background: socialSubView === 'planner' ? 'linear-gradient(135deg, #059669, #10b981)' : 'var(--bg-glass)',
+                    color: socialSubView === 'planner' ? '#ffffff' : 'var(--text-primary)',
                     fontWeight: 700,
                     fontSize: '0.85rem',
                     cursor: 'pointer'
                   }}
                 >
-                  📅 Calendario PED
+                  📋 Piano Editoriale
                 </button>
                 <button
                   type="button"
@@ -1124,11 +1225,37 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                     cursor: 'pointer'
                   }}
                 >
-                  📸 Feed Instagram (Visuale)
+                  📸 Feed Instagram (Interno)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSocialSubView('calendar')}
+                  style={{
+                    padding: '0.45rem 1rem',
+                    borderRadius: '8px',
+                    border: socialSubView === 'calendar' ? '1px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                    background: socialSubView === 'calendar' ? 'var(--accent-primary)' : 'var(--bg-glass)',
+                    color: socialSubView === 'calendar' ? '#0f172a' : 'var(--text-primary)',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  📅 Calendario Multi-Cliente
                 </button>
               </div>
 
-              {socialSubView === 'calendar' ? (
+              {socialSubView === 'planner' ? (
+                <EditorialPlanner
+                  clients={initialClients}
+                  initialClientId={igFeedClientId}
+                  onClientChange={setIgFeedClientId}
+                  onOpenIgFeed={(cid) => {
+                    if (cid) setIgFeedClientId(cid);
+                    setSocialSubView('ig-feed');
+                  }}
+                />
+              ) : socialSubView === 'calendar' ? (
                 <SocialCalendar clients={initialClients} users={initialMembers} />
               ) : (
                 <div style={{ padding: '0 0.8rem 1rem' }}>
@@ -1271,7 +1398,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.74.2
+              v2.75.0
             </div>
           </div>
         </div>
