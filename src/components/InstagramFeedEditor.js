@@ -5,10 +5,12 @@ import {
   Sun, Moon, Share2, Copy, Upload, Settings2, Check, X, Trash2,
   ChevronLeft, ChevronRight, Volume2, VolumeX, Play, Sparkles,
   ExternalLink, RefreshCw, Calendar, MessageSquare, CheckCircle2,
-  AlertCircle, Clock, Plus, Image as ImageIcon, Film, Link2, Languages, FileSpreadsheet
+  AlertCircle, Clock, Plus, Image as ImageIcon, Film, Link2, Languages, FileSpreadsheet,
+  Lock, Unlock, ShieldCheck
 } from 'lucide-react';
 import styles from './InstagramFeedView.module.css';
 import { resizeImageToBlob, extractVideoPosterBlobs, uploadIgMedia } from '@/utils/igMediaClient';
+import { formatItalianDateTime } from '@/utils/igFeed';
 import InstagramSheetImportModal from './InstagramSheetImportModal';
 
 const HIGHLIGHT_ICONS = {
@@ -339,6 +341,27 @@ export default function InstagramFeedEditor({
         const err = await res.json().catch(() => ({}));
         setSaveStatus(err.error || 'Errore salvataggio');
         return;
+      }
+      const data = await res.json().catch(() => null);
+      if (data?.post) {
+        setFeed((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            posts: prev.posts.map((p) =>
+              p.id === postId
+                ? {
+                    ...p,
+                    approvalStatus: data.post.approvalStatus,
+                    approvalLocked: data.post.approvalLocked,
+                    approvedAt: data.post.approvedAt,
+                    approvedBy: data.post.approvedBy,
+                    approvalLog: data.post.approvalLog
+                  }
+                : p
+            )
+          };
+        });
       }
       setSaveStatus('Salvato ✓');
     } catch {
@@ -1573,7 +1596,16 @@ export default function InstagramFeedEditor({
                     {hasCopy && <span className={styles.tileDot} title="Copy scritto" />}
 
                     {p.approvalStatus === 'APPROVED' && (
-                      <span className={`${styles.tileStatusBadge} ${styles.tileStatusApproved}`}>✓ OK</span>
+                      <span
+                        className={`${styles.tileStatusBadge} ${styles.tileStatusApproved}`}
+                        title={
+                          p.approvedAt
+                            ? `${p.approvalLocked ? 'Approvato e bloccato' : 'Approvato'} il ${formatItalianDateTime(p.approvedAt)}${p.approvedBy ? ` da ${p.approvedBy}` : ''}`
+                            : 'Approvato'
+                        }
+                      >
+                        {p.approvalLocked ? '🔒 OK' : '✓ OK'}
+                      </span>
                     )}
                     {p.approvalStatus === 'CHANGES' && (
                       <span className={`${styles.tileStatusBadge} ${styles.tileStatusChanges}`}>⚠ Modifiche</span>
@@ -1870,47 +1902,136 @@ export default function InstagramFeedEditor({
 
                   {/* Approval & Client Feedback Box */}
                   {canApprove && (
-                    <div className={styles.approvalBox}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
-                        <span>Stato Approvazione</span>
-                        <span style={{ color: APPROVAL_META[openPost.approvalStatus]?.color || '#737373' }}>
-                          {APPROVAL_META[openPost.approvalStatus]?.label || 'Bozza'}
+                    <div
+                      className={styles.approvalBox}
+                      style={
+                        openPost.approvalLocked
+                          ? { border: '1.5px solid #10b981', background: 'rgba(16, 185, 129, 0.08)' }
+                          : undefined
+                      }
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, gap: 6 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {openPost.approvalLocked && <ShieldCheck size={14} style={{ color: '#10b981' }} />}
+                          <span>Stato Approvazione</span>
+                        </span>
+                        <span style={{ color: openPost.approvalLocked ? '#10b981' : (APPROVAL_META[openPost.approvalStatus]?.color || '#737373') }}>
+                          {openPost.approvalLocked
+                            ? '🔒 Approvato e Bloccato'
+                            : (APPROVAL_META[openPost.approvalStatus]?.label || 'Bozza')}
                         </span>
                       </div>
 
-                      <div className={styles.approvalBtns}>
-                        <button
-                          type="button"
-                          className={`${styles.approvalBtn} ${openPost.approvalStatus === 'APPROVED' ? styles.approvalBtnActiveOk : ''}`}
-                          onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'APPROVED' }, { immediate: true })}
+                      {/* Timestamp certificato */}
+                      {openPost.approvedAt && (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            border: '1px solid rgba(16, 185, 129, 0.4)',
+                            color: '#059669',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2
+                          }}
                         >
-                          <CheckCircle2 size={13} /> Approva
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.approvalBtn} ${openPost.approvalStatus === 'CHANGES' ? styles.approvalBtnActiveWarn : ''}`}
-                          onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'CHANGES' }, { immediate: true })}
-                        >
-                          <AlertCircle size={13} /> Modifiche
-                        </button>
-                        {isAgency && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Lock size={12} />
+                            <span>
+                              {openPost.approvalLocked ? 'Approvazione blindata registrata' : 'Approvato'} il {formatItalianDateTime(openPost.approvedAt)}
+                            </span>
+                          </span>
+                          {openPost.approvedBy && (
+                            <span style={{ fontSize: 11, opacity: 0.9, fontWeight: 600 }}>
+                              Confermato da: {openPost.approvedBy}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {openPost.approvalLocked ? (
+                        isAgency && (
+                          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className={styles.approvalBtn}
+                              style={{ fontSize: 11, padding: '5px 10px' }}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    'Sbloccare questa approvazione? Il cliente potrà nuovamente modificare o riapprovare questo contenuto (la cronologia verrà comunque conservata).'
+                                  )
+                                ) {
+                                  commitPostPatch(openPost.id, { unlockApproval: true, approvalStatus: 'PENDING' });
+                                }
+                              }}
+                            >
+                              <Unlock size={12} /> Sblocca approvazione (solo agenzia)
+                            </button>
+                          </div>
+                        )
+                      ) : (
+                        <div className={styles.approvalBtns}>
                           <button
                             type="button"
-                            className={`${styles.approvalBtn} ${openPost.approvalStatus === 'PENDING' ? styles.approvalBtnActivePend : ''}`}
-                            onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'PENDING' }, { immediate: true })}
+                            className={`${styles.approvalBtn} ${openPost.approvalStatus === 'APPROVED' ? styles.approvalBtnActiveOk : ''}`}
+                            onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'APPROVED' }, { immediate: true })}
                           >
-                            <Clock size={13} /> In attesa
+                            <CheckCircle2 size={13} /> Approva
                           </button>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            className={`${styles.approvalBtn} ${openPost.approvalStatus === 'CHANGES' ? styles.approvalBtnActiveWarn : ''}`}
+                            onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'CHANGES' }, { immediate: true })}
+                          >
+                            <AlertCircle size={13} /> Modifiche
+                          </button>
+                          {isAgency && (
+                            <button
+                              type="button"
+                              className={`${styles.approvalBtn} ${openPost.approvalStatus === 'PENDING' ? styles.approvalBtnActivePend : ''}`}
+                              onClick={() => updatePostLocal(openPost.id, { approvalStatus: 'PENDING' }, { immediate: true })}
+                            >
+                              <Clock size={13} /> In attesa
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       <textarea
                         className={styles.noteTextarea}
                         value={openPost.clientNote || ''}
+                        readOnly={!isAgency && openPost.approvalLocked}
                         placeholder={isAgency ? 'Note o richieste del cliente su questo contenuto…' : 'Scrivi una nota o una richiesta di modifica per l’agenzia…'}
                         onChange={(e) => updatePostLocal(openPost.id, { clientNote: e.target.value })}
                         onBlur={() => commitPostPatch(openPost.id)}
                       />
+
+                      {/* Registro cronologico approvazioni */}
+                      {isAgency && Array.isArray(openPost.approvalLog) && openPost.approvalLog.length > 0 && (
+                        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--ig-line)', fontSize: 11, color: 'var(--ig-mut)' }}>
+                          <div style={{ fontWeight: 700, marginBottom: 4 }}>Registro approvazione:</div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            {openPost.approvalLog.map((ev, eIdx) => (
+                              <div key={eIdx}>
+                                • <strong>{formatItalianDateTime(ev.at)}</strong> —{' '}
+                                {ev.action === 'APPROVED_LOCKED'
+                                  ? '🔒 Approvato e bloccato'
+                                  : ev.action === 'CHANGES_REQUESTED'
+                                  ? '✏️ Modifiche richieste'
+                                  : ev.action === 'AGENCY_UNLOCKED'
+                                  ? '🔓 Sbloccato da agenzia'
+                                  : '✓ Approvato'}
+                                {ev.actor ? ` (${ev.actor})` : ''}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2337,14 +2458,14 @@ export default function InstagramFeedEditor({
         <div className={styles.modalBackdrop} onClick={() => setShowShareModal(false)}>
           <div className={styles.modalBox} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>🔗 Condividi Anteprima Feed con {feed.clientName}</h3>
+              <h3 style={{ margin: 0, fontSize: 16 }}>🔒 Portale Approvazione Blindata — {feed.clientName}</h3>
               <button type="button" className={styles.mvBtn} onClick={() => setShowShareModal(false)}>
                 <X size={16} />
               </button>
             </div>
 
             <p style={{ fontSize: 13, color: 'var(--ig-mut)', marginTop: 0 }}>
-              Invia questo link al cliente (via WhatsApp o Email): potrà vedere l&apos;anteprima realistica del suo feed Instagram senza dover fare login su GestionAle.
+              Invia questo link al cliente (via WhatsApp o Email): vedrà i contenuti uno per uno in un <strong>portale di approvazione dedicato</strong> (senza interfaccia Instagram). Una volta confermata l&apos;approvazione, giorno e orario vengono registrati e il cliente <strong>non potrà più modificare nulla</strong>.
             </p>
 
             {/* Toggle enabled */}
@@ -2363,9 +2484,9 @@ export default function InstagramFeedEditor({
               <label>Permessi del cliente sul link condiviso</label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                 {[
-                  { id: 'VIEW', title: '👁️ Sola Visualizzazione', desc: 'Il cliente può sfogliare griglia, guardare i Reel e leggere i copy.' },
-                  { id: 'APPROVE', title: '✅ Approva & Commenta (Consigliato)', desc: 'Il cliente può approvare ogni singolo post, chiedere modifiche e lasciare note.' },
-                  { id: 'COLLAB', title: '✍️ Collaborativo Completo', desc: 'Come nel prototipo: il cliente può anche modificare i copy, tradurre e riordinare il feed.' }
+                  { id: 'VIEW', title: '👁️ Sola Visualizzazione', desc: 'Il cliente può consultare contenuti e stato approvazioni senza poter confermare o modificare.' },
+                  { id: 'APPROVE', title: '🔒 Approvazione Blindata (Consigliato)', desc: 'Il cliente può richiedere modifiche oppure confermare l’approvazione con blocco definitivo e data/ora certificata.' },
+                  { id: 'COLLAB', title: '✍️ Modifica Testi + Approvazione Blindata', desc: 'Il cliente può rifinire i copy prima di approvare; appena conferma l’approvazione, tutto si blocca definitivamente.' }
                 ].map(opt => (
                   <label
                     key={opt.id}
@@ -2421,7 +2542,7 @@ export default function InstagramFeedEditor({
                     className={styles.btn}
                     style={{ textDecoration: 'none' }}
                   >
-                    <ExternalLink size={14} /> Apri Anteprima Cliente
+                    <ExternalLink size={14} /> Apri Portale Approvazione Cliente
                   </a>
 
                   <button

@@ -20,6 +20,16 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: 'orderedIds richiesto' }, { status: 400 });
     }
 
+    const lockedCount = await prisma.instagramFeedPost.count({
+      where: { feedId: feed.id, approvalLocked: true }
+    });
+    if (lockedCount > 0) {
+      return NextResponse.json(
+        { error: 'Alcuni contenuti sono già approvati definitivamente e bloccati: il riordinamento non è consentito.' },
+        { status: 403 }
+      );
+    }
+
     await prisma.$transaction(
       orderedIds.map((id, idx) =>
         prisma.instagramFeedPost.updateMany({

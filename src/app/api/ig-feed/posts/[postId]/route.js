@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { del } from '@vercel/blob';
 import { prisma } from '@/utils/prisma';
-import { serializeFeed } from '@/utils/igFeed';
+import { serializeFeed, safeParseApprovalLog } from '@/utils/igFeed';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +25,32 @@ export async function PUT(request, { params }) {
     if (body.clientNote !== undefined) data.clientNote = String(body.clientNote);
     if (body.approvalStatus !== undefined && ['DRAFT', 'PENDING', 'APPROVED', 'CHANGES'].includes(body.approvalStatus)) {
       data.approvalStatus = body.approvalStatus;
+      const existingLog = safeParseApprovalLog(existing.approvalLog);
+      const now = new Date();
+      if (body.approvalStatus === 'APPROVED' && !existing.approvedAt) {
+        data.approvedAt = now;
+        data.approvedBy = body.approvedBy ? String(body.approvedBy).trim().slice(0, 80) : 'Agenzia';
+        data.approvalLog = JSON.stringify([
+          ...existingLog,
+          { at: now.toISOString(), action: 'AGENCY_APPROVED', actor: data.approvedBy, note: '' }
+        ]);
+      }
+    }
+    if (body.unlockApproval === true) {
+      const existingLog = safeParseApprovalLog(existing.approvalLog);
+      const now = new Date();
+      data.approvalLocked = false;
+      data.approvalStatus = body.approvalStatus && ['DRAFT', 'PENDING', 'CHANGES'].includes(body.approvalStatus)
+        ? body.approvalStatus
+        : 'PENDING';
+      data.approvedAt = null;
+      data.approvedBy = null;
+      data.approvalLog = JSON.stringify([
+        ...existingLog,
+        { at: now.toISOString(), action: 'AGENCY_UNLOCKED', actor: 'Agenzia', note: 'Riaperto per nuova approvazione cliente' }
+      ]);
+    } else if (body.approvalLocked !== undefined) {
+      data.approvalLocked = Boolean(body.approvalLocked);
     }
     if (body.scheduledDate !== undefined) {
       data.scheduledDate = body.scheduledDate ? new Date(body.scheduledDate) : null;

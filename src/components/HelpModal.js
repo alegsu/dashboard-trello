@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🔒 v2.74.0 — Portale Approvazione Cliente Blindata con Data, Ora e Blocco Definitivo</h4>
+                <ul style={noteUlStyle}>
+                  <li>🛡️ <strong>Portale Approvazione Dedicato (senza Feed Instagram):</strong> Il link condiviso col cliente ora apre un portale professionale dedicato alla revisione contenuto per contenuto (con barra di avanzamento, filtri <em>Da approvare / Approvati / Modifiche</em> e anteprima media ingrandibile), mentre la griglia Instagram resta strumento interno dell&apos;agenzia.</li>
+                  <li>🔒 <strong>Approvazione Blindata &amp; Irreversibile:</strong> Per approvare un contenuto (o tutti i rimanenti), il cliente deve spuntare la conferma esplicita nell&apos;apposita modale. Dopo la conferma il contenuto viene <strong>bloccato anche lato server</strong>: il cliente non può più modificarlo, cambiare stato né annullare l&apos;approvazione.</li>
+                  <li>📅 <strong>Registro Certificato Giorno, Orario e Referente:</strong> Ogni approvazione registra automaticamente data e ora esatte (ora italiana), nome del referente e cronologia eventi, ben visibili graficamente con timbro verde <strong>APPROVATO E BLOCCATO</strong> sia nel portale cliente (con pulsante <em>Stampa / PDF Verbale</em>) sia dentro GestionAle (con sblocco riservato solo all&apos;agenzia).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>⚡ v2.73.2 — Fix Salvataggio Multi-Post da Google Sheet (Salvataggio a Blocchi)</h4>
                 <ul style={noteUlStyle}>
                   <li>📦 <strong>Salvataggio a Blocchi nel Feed Instagram:</strong> L&apos;importazione dal Piano Editoriale salva ora i post in piccoli batch da 3 per richiesta (con barra di avanzamento), evitando il limite di payload HTTP di Vercel (4.5 MB) quando si importano decine di post contemporaneamente.</li>

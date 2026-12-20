@@ -540,6 +540,11 @@ model InstagramFeedPost {
   location       String        @default("")
   scheduledDate  DateTime?
   approvalStatus String        @default("DRAFT") // DRAFT, PENDING, APPROVED, CHANGES
+  approvalLocked Boolean       @default(false) // true = approvazione definitiva blindata (non modificabile dal cliente)
+  approvedAt     DateTime?     // Data e ora esatta di approvazione
+  approvedBy     String?       // Nome/riferimento di chi ha confermato
+  approvalIp     String?       // Indirizzo IP registrato alla conferma
+  approvalLog    String?       @db.Text // JSON array [{ at, action, actor, note }]
   clientNote     String        @default("") @db.Text
   order          Int           @default(0)
   createdAt      DateTime      @default(now())

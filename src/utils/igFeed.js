@@ -29,6 +29,38 @@ export function buildMediaProxyUrl(id, kind, { shareToken = null, v = null } = {
   return `/api/ig-feed/media/${encodeURIComponent(id)}?${params.toString()}`;
 }
 
+export function safeParseApprovalLog(raw) {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function formatItalianDateTime(isoOrDate) {
+  if (!isoOrDate) return '';
+  try {
+    const d = new Date(isoOrDate);
+    if (isNaN(d.getTime())) return '';
+    const datePart = d.toLocaleDateString('it-IT', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'Europe/Rome'
+    });
+    const timePart = d.toLocaleTimeString('it-IT', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Rome'
+    });
+    return `${datePart} alle ${timePart}`;
+  } catch {
+    return '';
+  }
+}
+
 export function safeParseHighlights(raw) {
   if (!raw) return [];
   try {
@@ -98,6 +130,10 @@ export function serializeFeed(feed, { isPublic = false, shareToken = null } = {}
       location: p.location || '',
       scheduledDate: p.scheduledDate ? new Date(p.scheduledDate).toISOString().slice(0, 10) : '',
       approvalStatus: p.approvalStatus || 'DRAFT',
+      approvalLocked: Boolean(p.approvalLocked),
+      approvedAt: p.approvedAt ? new Date(p.approvedAt).toISOString() : null,
+      approvedBy: p.approvedBy || '',
+      approvalLog: safeParseApprovalLog(p.approvalLog),
       clientNote: p.clientNote || '',
       order: p.order ?? 0,
       createdAt: p.createdAt,
