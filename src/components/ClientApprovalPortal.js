@@ -142,11 +142,15 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
 
   const stats = useMemo(() => {
     let locked = 0;
+    let published = 0;
     let changes = 0;
     let pending = 0;
     let latestApprovedAt = null;
     for (const p of posts) {
-      if (p.approvalLocked) {
+      if (p.publishStatus === 'PUBLISHED') {
+        published++;
+      }
+      if (p.approvalLocked || p.publishStatus === 'PUBLISHED') {
         locked++;
         if (p.approvedAt && (!latestApprovedAt || p.approvedAt > latestApprovedAt)) {
           latestApprovedAt = p.approvedAt;
@@ -158,15 +162,16 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
       }
     }
     const pct = posts.length > 0 ? Math.round((locked / posts.length) * 100) : 0;
-    return { total: posts.length, locked, changes, pending, pct, latestApprovedAt };
+    return { total: posts.length, locked, published, changes, pending, pct, latestApprovedAt };
   }, [posts]);
 
-  const unlockedPosts = useMemo(() => posts.filter((p) => !p.approvalLocked), [posts]);
+  const unlockedPosts = useMemo(() => posts.filter((p) => !p.approvalLocked && p.publishStatus !== 'PUBLISHED'), [posts]);
 
   const filteredPosts = useMemo(() => {
-    if (filter === 'locked') return posts.filter((p) => p.approvalLocked);
-    if (filter === 'changes') return posts.filter((p) => !p.approvalLocked && p.approvalStatus === 'CHANGES');
-    if (filter === 'pending') return posts.filter((p) => !p.approvalLocked && p.approvalStatus !== 'CHANGES');
+    if (filter === 'published') return posts.filter((p) => p.publishStatus === 'PUBLISHED');
+    if (filter === 'locked') return posts.filter((p) => p.approvalLocked || p.publishStatus === 'PUBLISHED');
+    if (filter === 'changes') return posts.filter((p) => !p.approvalLocked && p.publishStatus !== 'PUBLISHED' && p.approvalStatus === 'CHANGES');
+    if (filter === 'pending') return posts.filter((p) => !p.approvalLocked && p.publishStatus !== 'PUBLISHED' && p.approvalStatus !== 'CHANGES');
     return posts;
   }, [posts, filter]);
 
@@ -415,6 +420,7 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
               { id: 'all', label: `Tutti (${stats.total})` },
               { id: 'pending', label: `Da approvare (${stats.pending})` },
               { id: 'locked', label: `Approvati (${stats.locked})` },
+              ...(stats.published > 0 ? [{ id: 'published', label: `🚀 Pubblicati (${stats.published})` }] : []),
               { id: 'changes', label: `Modifiche (${stats.changes})` }
             ].map((tab) => (
               <button
@@ -460,7 +466,8 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
         ) : (
           <div className={styles.cardsList}>
             {filteredPosts.map((post, idx) => {
-              const isLocked = Boolean(post.approvalLocked);
+              const isPublished = post.publishStatus === 'PUBLISHED';
+              const isLocked = Boolean(post.approvalLocked) || isPublished;
               const isChanges = !isLocked && post.approvalStatus === 'CHANGES';
               const displayCaption = captionDrafts[post.id] !== undefined ? captionDrafts[post.id] : (post.caption || '');
               const displayCaptionEn = captionEnDrafts[post.id] !== undefined ? captionEnDrafts[post.id] : (post.captionEn || '');
@@ -508,9 +515,12 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                     </div>
 
                     {isLocked ? (
-                      <div className={styles.mediaStampLocked}>
+                      <div
+                        className={styles.mediaStampLocked}
+                        style={isPublished ? { background: 'rgba(13, 148, 136, 0.94)' } : undefined}
+                      >
                         <CheckCircle2 size={14} />
-                        <span>APPROVATO</span>
+                        <span>{isPublished ? 'PUBBLICATO' : 'APPROVATO'}</span>
                       </div>
                     ) : (
                       post.mediaSrc && !post.isVideo && (
@@ -537,18 +547,18 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                         <>
                           <div className={styles.statusTitleLocked}>
                             <CheckCircle2 size={18} />
-                            <span>APPROVATO</span>
+                            <span>{isPublished ? 'PUBBLICATO' : 'APPROVATO'}</span>
                             {post.publishStatus === 'SCHEDULED' && (
                               <span className={styles.schedPill}>🗓️ Schedulato</span>
                             )}
-                            {post.publishStatus === 'PUBLISHED' && (
-                              <span className={styles.schedPill}>🚀 Pubblicato</span>
+                            {isPublished && (
+                              <span className={styles.schedPill}>🚀 Online</span>
                             )}
                           </div>
                           <span className={styles.timestampPill}>
                             <Calendar size={12} />
                             <span>
-                              {approvedTimeStr ? `Il ${approvedTimeStr}` : 'Confermato'}
+                              {approvedTimeStr ? `Il ${approvedTimeStr}` : (isPublished ? 'Già pubblicato' : 'Confermato')}
                               {post.approvedBy ? ` · ${post.approvedBy}` : ''}
                             </span>
                           </span>
@@ -672,7 +682,11 @@ export default function ClientApprovalPortal({ initialFeed, shareToken }) {
                               {post.approvedBy ? ` da ${post.approvedBy}` : ''}.
                             </div>
                             <div className={styles.lockedCertMeta}>
-                              Contenuto confermato e pronto per la schedulazione.
+                              {isPublished
+                                ? 'Contenuto già pubblicato.'
+                                : post.publishStatus === 'SCHEDULED'
+                                ? 'Contenuto schedulato per la pubblicazione.'
+                                : 'Contenuto confermato e pronto per la schedulazione.'}
                             </div>
                           </div>
                         </div>

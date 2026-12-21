@@ -364,6 +364,7 @@ export default function InstagramFeedEditor({
                     approvedAt: data.post.approvedAt,
                     approvedBy: data.post.approvedBy,
                     approvalLog: data.post.approvalLog,
+                    publishStatus: data.post.publishStatus,
                     clientNoteUnread: data.post.clientNoteUnread,
                     clientNoteUpdatedAt: data.post.clientNoteUpdatedAt,
                     noteAssigneeId: data.post.noteAssigneeId,
@@ -1609,7 +1610,23 @@ export default function InstagramFeedEditor({
 
                     {hasCopy && <span className={styles.tileDot} title="Copy scritto" />}
 
-                    {p.approvalStatus === 'APPROVED' && (
+                    {p.publishStatus === 'PUBLISHED' ? (
+                      <span
+                        className={styles.tileStatusBadge}
+                        style={{ background: '#0d9488', color: '#ffffff' }}
+                        title="Contenuto già pubblicato"
+                      >
+                        🚀 Pubblicato
+                      </span>
+                    ) : p.publishStatus === 'SCHEDULED' ? (
+                      <span
+                        className={styles.tileStatusBadge}
+                        style={{ background: '#7c3aed', color: '#ffffff' }}
+                        title="Contenuto schedulato"
+                      >
+                        🗓️ Schedulato
+                      </span>
+                    ) : p.approvalStatus === 'APPROVED' ? (
                       <span
                         className={`${styles.tileStatusBadge} ${styles.tileStatusApproved}`}
                         title={
@@ -1620,13 +1637,11 @@ export default function InstagramFeedEditor({
                       >
                         {p.approvalLocked ? '🔒 OK' : '✓ OK'}
                       </span>
-                    )}
-                    {p.approvalStatus === 'CHANGES' && (
+                    ) : p.approvalStatus === 'CHANGES' ? (
                       <span className={`${styles.tileStatusBadge} ${styles.tileStatusChanges}`}>⚠ Modifiche</span>
-                    )}
-                    {p.approvalStatus === 'PENDING' && (
+                    ) : p.approvalStatus === 'PENDING' ? (
                       <span className={`${styles.tileStatusBadge} ${styles.tileStatusPending}`}>⏳ Attesa</span>
-                    )}
+                    ) : null}
 
                     <span className={styles.tileOverlay}>
                       <span>{hasCopy ? 'Copy scritto' : 'Copy da scrivere'}</span>
@@ -2017,6 +2032,40 @@ export default function InstagramFeedEditor({
                               <Clock size={13} /> In attesa
                             </button>
                           )}
+                        </div>
+                      )}
+
+                      {/* Stato Pubblicazione (Agenzia): Bozza / Pronto / Schedulato / Pubblicato */}
+                      {isAgency && (
+                        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--ig-line)' }}>
+                          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ig-mut)', marginBottom: 5 }}>
+                            Stato Pubblicazione
+                          </div>
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {[
+                              { id: 'DRAFT', label: '📝 Bozza', bg: '#64748b' },
+                              { id: 'READY', label: '✅ Pronto', bg: '#10b981' },
+                              { id: 'SCHEDULED', label: '🗓️ Schedulato', bg: '#7c3aed' },
+                              { id: 'PUBLISHED', label: '🚀 Pubblicato', bg: '#0d9488' }
+                            ].map((st) => {
+                              const active = (openPost.publishStatus || 'DRAFT') === st.id;
+                              return (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  className={styles.approvalBtn}
+                                  style={
+                                    active
+                                      ? { background: st.bg, borderColor: st.bg, color: '#ffffff', flex: 'none', padding: '4px 8px', fontSize: 11 }
+                                      : { flex: 'none', padding: '4px 8px', fontSize: 11 }
+                                  }
+                                  onClick={() => updatePostLocal(openPost.id, { publishStatus: st.id }, { immediate: true })}
+                                >
+                                  {st.label}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
 

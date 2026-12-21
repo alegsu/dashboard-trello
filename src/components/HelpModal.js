@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🚀 v2.76.1 — Stato &quot;Pubblicato&quot; e &quot;Schedulato&quot; Uniformato su Tutte le Viste</h4>
+                <ul style={noteUlStyle}>
+                  <li>🚀 <strong>Stato PUBBLICATO visibile ovunque:</strong> Aggiunti i badge e i pulsanti <code>🗓️ Schedulato</code> e <code>🚀 Pubblicato</code> anche nella <strong>Griglia Instagram interna</strong> (tile e pannello dettaglio) e nel <strong>Portale Cliente</strong> (con filtro dedicato <em>🚀 Pubblicati</em> e chiusura automatica dei post già online).</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🔔 v2.76.0 — Salvataggio Automatico Note Cliente, Contatore Non Lette &amp; Assegnazione Collaboratori</h4>
                 <ul style={noteUlStyle}>
                   <li>✍️ <strong>Salvataggio Automatico Note Cliente (zero note perse!):</strong> Nel portale cliente ogni nota scritta viene ora salvata automaticamente in tempo reale (anche senza premere <em>Richiedi Modifiche</em>) con conferma visiva <em>✓ Nota salvata automaticamente</em>, venendo subito contrassegnata come <strong>non letta</strong> lato agenzia.</li>
