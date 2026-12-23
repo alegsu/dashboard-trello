@@ -241,19 +241,80 @@ export function computePostContentHash({ message, imageUrls, scheduledTime }) {
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
 
+function pickVideoThumbnails(video, maxFrames = 4) {
+  const thumbs = Array.isArray(video?.thumbnails?.data) ? video.thumbnails.data : [];
+  const images = [];
+  const seen = new Set();
+
+  const pushImg = (url, label) => {
+    const clean = typeof url === 'string' ? url.trim() : '';
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    images.push({ url: clean, title: label || '', description: '' });
+  };
+
+  if (thumbs.length > 0) {
+    // Preferred cover first
+    const preferred = thumbs.find((t) => t?.is_preferred && t?.uri);
+    if (preferred) {
+      pushImg(preferred.uri, 'Copertina Reel/Video');
+    }
+    // Evenly sample remaining keyframes so Vision can inspect in-video text overlays
+    const others = thumbs.filter((t) => t?.uri && t !== preferred);
+    const remainingSlots = Math.max(0, maxFrames - images.length);
+    if (others.length > 0 && remainingSlots > 0) {
+      const step = Math.max(1, Math.floor(others.length / remainingSlots));
+      for (let i = 0; i < others.length && images.length < maxFrames; i += step) {
+        pushImg(others[i].uri, `Frame video ${images.length + 1}`);
+      }
+    }
+  } else if (video?.picture) {
+    pushImg(video.picture, 'Anteprima Video');
+  }
+
+  return images;
+}
+
 export async function fetchScheduledPostsForPage(page) {
-  const params = new URLSearchParams({
+  const postsParams = new URLSearchParams({
     fields:
       'id,message,scheduled_publish_time,created_time,full_picture,permalink_url,attachments{media,media_type,title,description,url,subattachments{media,media_type,title,description,url}}',
     limit: '50',
     access_token: page.accessToken
   });
 
-  const url = `${GRAPH_BASE}/${encodeURIComponent(page.id)}/scheduled_posts?${params.toString()}`;
-  const data = await graphFetchJson(url);
-  const rawList = Array.isArray(data?.data) ? data.data : [];
+  const videosParams = new URLSearchParams({
+    fields:
+      'id,title,description,published,status,picture,thumbnails{uri,is_preferred,width,height},permalink_url,created_time,updated_time,post_id',
+    limit: '30',
+    access_token: page.accessToken
+  });
 
-  return rawList.map((raw) => {
+  const postsUrl = `${GRAPH_BASE}/${encodeURIComponent(page.id)}/scheduled_posts?${postsParams.toString()}`;
+  const videosUrl = `${GRAPH_BASE}/${encodeURIComponent(page.id)}/videos?${videosParams.toString()}`;
+
+  const [postsRes, videosRes] = await Promise.allSettled([
+    graphFetchJson(postsUrl),
+    graphFetchJson(videosUrl)
+  ]);
+
+  if (postsRes.status === 'rejected' && videosRes.status === 'rejected') {
+    throw postsRes.reason;
+  }
+
+  const results = [];
+  const seenIds = new Set();
+
+  // 1. Classic Facebook scheduled posts (photos, carousels, text, links)
+  const rawPosts =
+    postsRes.status === 'fulfilled' && Array.isArray(postsRes.value?.data)
+      ? postsRes.value.data
+      : [];
+
+  for (const raw of rawPosts) {
+    const metaPostId = String(raw.id);
+    seenIds.add(metaPostId);
+
     const scheduledTime = raw.scheduled_publish_time
       ? new Date(Number(raw.scheduled_publish_time) * 1000).toISOString()
       : null;
@@ -267,8 +328,8 @@ export async function fetchScheduledPostsForPage(page) {
       raw.permalink_url ||
       `https://business.facebook.com/latest/content_calendar?asset_id=${encodeURIComponent(page.id)}`;
 
-    return {
-      metaPostId: String(raw.id),
+    results.push({
+      metaPostId,
       pageId: page.id,
       pageName: page.name,
       pagePictureUrl: page.pictureUrl || null,
@@ -282,8 +343,62 @@ export async function fetchScheduledPostsForPage(page) {
       imageUrls,
       permalinkUrl,
       contentHash
-    };
-  });
+    });
+  }
+
+  // 2. Scheduled / Unpublished Reels & Videos (Business Suite stores scheduled Reels here!)
+  const rawVideos =
+    videosRes.status === 'fulfilled' && Array.isArray(videosRes.value?.data)
+      ? videosRes.value.data
+      : [];
+
+  for (const vid of rawVideos) {
+    const isUnpublished =
+      vid?.published === false || vid?.status?.publishing_phase?.status === 'scheduled';
+    if (!isUnpublished) continue;
+
+    const fullPostId = vid.post_id ? `${page.id}_${vid.post_id}` : null;
+    if (fullPostId && seenIds.has(fullPostId)) continue;
+
+    const metaPostId = `video_${vid.id}`;
+    if (seenIds.has(metaPostId)) continue;
+    seenIds.add(metaPostId);
+
+    const isReel = typeof vid.permalink_url === 'string' && vid.permalink_url.includes('/reel/');
+    const scheduledTime = vid?.status?.publishing_phase?.publish_time
+      ? new Date(Number(vid.status.publishing_phase.publish_time) * 1000).toISOString()
+      : null;
+
+    const images = pickVideoThumbnails(vid, 4);
+    const imageUrls = images.map((i) => i.url);
+    const message = String(vid.description || vid.title || '');
+    const contentHash = computePostContentHash({ message, imageUrls, scheduledTime });
+
+    const permalinkUrl = vid.permalink_url
+      ? vid.permalink_url.startsWith('http')
+        ? vid.permalink_url
+        : `https://www.facebook.com${vid.permalink_url}`
+      : `https://business.facebook.com/latest/content_calendar?asset_id=${encodeURIComponent(page.id)}`;
+
+    results.push({
+      metaPostId,
+      pageId: page.id,
+      pageName: page.name,
+      pagePictureUrl: page.pictureUrl || null,
+      instagramUsername: page.instagramUsername || null,
+      clientId: page.clientId || null,
+      message,
+      scheduledTime,
+      createdTime: vid.created_time || null,
+      mediaType: isReel ? 'reel' : 'video',
+      images,
+      imageUrls,
+      permalinkUrl,
+      contentHash
+    });
+  }
+
+  return results;
 }
 
 export async function downloadImageAsDataUrl(imageUrl, timeoutMs = 12000) {

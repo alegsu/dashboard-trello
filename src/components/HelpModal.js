@@ -150,6 +150,13 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🎬 v2.77.1 — Supporto Reel e Video Programmati in Meta Business Manager</h4>
+                <ul style={noteUlStyle}>
+                  <li>🎬 <strong>Lettura Reel &amp; Video Schedulati:</strong> Il modulo <strong>🛡️ Controllo Post BM</strong> ora interroga anche l&apos;endpoint <code>/videos</code> (contenuti non ancora pubblicati/programmati in Business Suite), estraendo copertina in alta risoluzione e keyframe del video per permettere all&apos;AI di controllare sia la caption sia eventuali testi in sovrimpressione nei Reel.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🛡️ v2.77.0 — Controllo Post Schedulati Meta Business Manager (AI Testi + Immagini)</h4>
                 <ul style={noteUlStyle}>
                   <li>🔌 <strong>Connessione diretta Meta Graph API:</strong> Nuovo sotto-tab <strong>🛡️ Controllo Post BM</strong> dentro <strong>Social</strong> per collegare il proprio <em>System User Token</em> di Meta Business Manager (o singoli Page Token) e caricare automaticamente tutti i post schedulati delle Pagine Facebook gestite (inclusi i cross-post FB+IG).</li>

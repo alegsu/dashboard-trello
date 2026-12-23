@@ -82,11 +82,16 @@ export async function GET(request) {
       });
     }
 
-    // Sort chronologically by scheduledTime ascending
+    // Sort by scheduledTime ascending if available, otherwise newest createdTime first
     posts.sort((a, b) => {
-      const ta = a.scheduledTime ? new Date(a.scheduledTime).getTime() : Number.MAX_SAFE_INTEGER;
-      const tb = b.scheduledTime ? new Date(b.scheduledTime).getTime() : Number.MAX_SAFE_INTEGER;
-      return ta - tb;
+      if (a.scheduledTime && b.scheduledTime) {
+        return new Date(a.scheduledTime).getTime() - new Date(b.scheduledTime).getTime();
+      }
+      if (a.scheduledTime) return -1;
+      if (b.scheduledTime) return 1;
+      const ca = a.createdTime ? new Date(a.createdTime).getTime() : 0;
+      const cb = b.createdTime ? new Date(b.createdTime).getTime() : 0;
+      return cb - ca;
     });
 
     const postIds = posts.map((p) => p.metaPostId);

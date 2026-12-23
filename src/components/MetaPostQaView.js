@@ -27,12 +27,13 @@ import {
   Info
 } from 'lucide-react';
 
-function formatScheduledIt(iso) {
-  if (!iso) return 'Data non definita';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Data non definita';
+function formatScheduledIt(iso, createdFallbackIso = null) {
+  const target = iso || createdFallbackIso;
+  if (!target) return 'Programmato in BM';
+  const d = new Date(target);
+  if (Number.isNaN(d.getTime())) return 'Programmato in BM';
   try {
-    return new Intl.DateTimeFormat('it-IT', {
+    const formatted = new Intl.DateTimeFormat('it-IT', {
       weekday: 'short',
       day: '2-digit',
       month: 'short',
@@ -40,8 +41,9 @@ function formatScheduledIt(iso) {
       hour: '2-digit',
       minute: '2-digit'
     }).format(d);
+    return iso ? formatted : `Programmato (caricato ${formatted})`;
   } catch {
-    return iso;
+    return target;
   }
 }
 
@@ -633,7 +635,7 @@ export default function MetaPostQaView({ clients = [] }) {
       >
         <Info size={16} style={{ color: '#38bdf8', flexShrink: 0 }} />
         <span>
-          <strong>Copertura API Meta:</strong> vengono importati automaticamente tutti i post schedulati su <strong>Facebook</strong> e i <strong>cross-post Facebook + Instagram</strong> programmati in Business Suite. I post schedulati <em>esclusivamente</em> su Instagram non sono esposti da Meta tramite API pubbliche.
+          <strong>Copertura API Meta:</strong> vengono importati automaticamente tutti i <strong>post schedulati</strong>, <strong>Reel e Video programmati</strong> su Facebook e i <strong>cross-post Facebook + Instagram</strong>. Le <em>Storie programmate</em> e i post programmati <em>solo</em> su Instagram non sono esposti da Meta tramite API pubbliche.
         </span>
       </div>
 
@@ -935,7 +937,7 @@ export default function MetaPostQaView({ clients = [] }) {
                             fontWeight: 600
                           }}
                         >
-                          <Calendar size={13} /> {formatScheduledIt(post.scheduledTime)}
+                          <Calendar size={13} /> {formatScheduledIt(post.scheduledTime, post.createdTime)}
                         </span>
                         <span
                           style={{
@@ -948,13 +950,15 @@ export default function MetaPostQaView({ clients = [] }) {
                             fontWeight: 700
                           }}
                         >
-                          {post.imageUrls.length > 1
-                            ? `Carosello (${post.imageUrls.length})`
+                          {post.mediaType === 'reel'
+                            ? `🎬 Reel (${post.imageUrls.length} frame)`
                             : post.mediaType === 'video'
-                              ? 'Video'
-                              : post.imageUrls.length === 1
-                                ? 'Foto'
-                                : 'Testo'}
+                              ? `🎥 Video (${post.imageUrls.length} frame)`
+                              : post.imageUrls.length > 1
+                                ? `Carosello (${post.imageUrls.length})`
+                                : post.imageUrls.length === 1
+                                  ? 'Foto'
+                                  : 'Testo'}
                         </span>
                       </div>
 
