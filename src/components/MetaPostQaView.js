@@ -880,7 +880,16 @@ export default function MetaPostQaView({ clients = [] }) {
                 const isAnalyzing = analyzingIds.has(post.metaPostId);
                 const isOcrOpen = expandedOcr.has(post.metaPostId);
                 const issues = audit?.issues || [];
-                const ocrTexts = (audit?.ocrTexts || []).filter((o) => o?.text?.trim());
+                // Deduplicate identical OCR texts across frames of the same video for cleaner display
+                const rawOcrTexts = (audit?.ocrTexts || []).filter((o) => o?.text?.trim());
+                const ocrTexts = [];
+                const seenOcrText = new Set();
+                for (const o of rawOcrTexts) {
+                  const norm = o.text.trim().replace(/\s+/g, ' ');
+                  if (seenOcrText.has(norm)) continue;
+                  seenOcrText.add(norm);
+                  ocrTexts.push(o);
+                }
 
                 return (
                   <div

@@ -346,12 +346,14 @@ export async function fetchScheduledPostsForPage(page) {
     });
   }
 
-  // 2. Scheduled / Unpublished Reels & Videos (Business Suite stores scheduled Reels here!)
+  // 2. Scheduled / Unpublished Reels & Videos (Business Suite stores scheduled Reels & video carousels here!)
   const rawVideos =
     videosRes.status === 'fulfilled' && Array.isArray(videosRes.value?.data)
       ? videosRes.value.data
       : [];
 
+  // Group unpublished videos that share the same parent post_id (e.g. multi-video carousels)
+  const videoGroups = new Map();
   for (const vid of rawVideos) {
     const isUnpublished =
       vid?.published === false || vid?.status?.publishing_phase?.status === 'scheduled';
@@ -360,28 +362,94 @@ export async function fetchScheduledPostsForPage(page) {
     const fullPostId = vid.post_id ? `${page.id}_${vid.post_id}` : null;
     if (fullPostId && seenIds.has(fullPostId)) continue;
 
-    const metaPostId = `video_${vid.id}`;
-    if (seenIds.has(metaPostId)) continue;
-    seenIds.add(metaPostId);
+    const groupKey = fullPostId || `video_${vid.id}`;
+    if (!videoGroups.has(groupKey)) {
+      videoGroups.set(groupKey, { fullPostId, videos: [] });
+    }
+    videoGroups.get(groupKey).videos.push(vid);
+  }
 
-    const isReel = typeof vid.permalink_url === 'string' && vid.permalink_url.includes('/reel/');
-    const scheduledTime = vid?.status?.publishing_phase?.publish_time
-      ? new Date(Number(vid.status.publishing_phase.publish_time) * 1000).toISOString()
-      : null;
+  for (const [groupKey, group] of videoGroups.entries()) {
+    if (seenIds.has(groupKey)) continue;
+    seenIds.add(groupKey);
 
-    const images = pickVideoThumbnails(vid, 4);
+    const { fullPostId, videos } = group;
+    const primaryVid = videos[0];
+
+    // If videos have no description or belong to a parent post_id, fetch the parent post for its caption & photo attachments
+    let parentPost = null;
+    const anyVideoHasDesc = videos.some((v) => String(v.description || v.title || '').trim().length > 0);
+    if (fullPostId && (!anyVideoHasDesc || videos.length > 1)) {
+      try {
+        const pParams = new URLSearchParams({
+          fields:
+            'id,message,scheduled_publish_time,created_time,permalink_url,full_picture,attachments{media,media_type,title,description,url,subattachments{media,media_type,title,description,url}}',
+          access_token: page.accessToken
+        });
+        parentPost = await graphFetchJson(
+          `${GRAPH_BASE}/${encodeURIComponent(fullPostId)}?${pParams.toString()}`
+        );
+      } catch {
+        parentPost = null;
+      }
+    }
+
+    const isMultiVideo = videos.length > 1;
+    const isReel =
+      !isMultiVideo &&
+      typeof primaryVid.permalink_url === 'string' &&
+      primaryVid.permalink_url.includes('/reel/');
+
+    const scheduledTime = parentPost?.scheduled_publish_time
+      ? new Date(Number(parentPost.scheduled_publish_time) * 1000).toISOString()
+      : primaryVid?.status?.publishing_phase?.publish_time
+        ? new Date(Number(primaryVid.status.publishing_phase.publish_time) * 1000).toISOString()
+        : null;
+
+    // Collect images: for multi-video carousel take cover of each video (+ parent attachments); for single Reel take cover + keyframes
+    const images = [];
+    const seenImgUrls = new Set();
+    const pushUniqueImg = (img) => {
+      if (!img?.url || seenImgUrls.has(img.url)) return;
+      seenImgUrls.add(img.url);
+      images.push(img);
+    };
+
+    if (parentPost) {
+      const parentMedia = extractImagesFromPost(parentPost);
+      for (const img of parentMedia.images) pushUniqueImg(img);
+    }
+
+    if (isMultiVideo) {
+      for (let idx = 0; idx < videos.length && images.length < 8; idx++) {
+        const cover = pickVideoThumbnails(videos[idx], 1);
+        for (const img of cover) {
+          pushUniqueImg({ ...img, title: `Slide video #${idx + 1}` });
+        }
+      }
+    } else {
+      const frames = pickVideoThumbnails(primaryVid, 4);
+      for (const img of frames) pushUniqueImg(img);
+    }
+
     const imageUrls = images.map((i) => i.url);
-    const message = String(vid.description || vid.title || '');
+    const message = String(
+      parentPost?.message ||
+        videos.map((v) => v.description || v.title || '').find((t) => t.trim()) ||
+        ''
+    );
     const contentHash = computePostContentHash({ message, imageUrls, scheduledTime });
 
-    const permalinkUrl = vid.permalink_url
-      ? vid.permalink_url.startsWith('http')
-        ? vid.permalink_url
-        : `https://www.facebook.com${vid.permalink_url}`
-      : `https://business.facebook.com/latest/content_calendar?asset_id=${encodeURIComponent(page.id)}`;
+    const permalinkUrl = parentPost?.permalink_url
+      ? parentPost.permalink_url
+      : primaryVid.permalink_url
+        ? primaryVid.permalink_url.startsWith('http')
+          ? primaryVid.permalink_url
+          : `https://www.facebook.com${primaryVid.permalink_url}`
+        : `https://business.facebook.com/latest/content_calendar?asset_id=${encodeURIComponent(page.id)}`;
 
     results.push({
-      metaPostId,
+      metaPostId: groupKey,
       pageId: page.id,
       pageName: page.name,
       pagePictureUrl: page.pictureUrl || null,
@@ -389,8 +457,8 @@ export async function fetchScheduledPostsForPage(page) {
       clientId: page.clientId || null,
       message,
       scheduledTime,
-      createdTime: vid.created_time || null,
-      mediaType: isReel ? 'reel' : 'video',
+      createdTime: parentPost?.created_time || primaryVid.created_time || null,
+      mediaType: isMultiVideo ? 'album' : isReel ? 'reel' : 'video',
       images,
       imageUrls,
       permalinkUrl,

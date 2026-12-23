@@ -150,6 +150,14 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>✨ v2.77.2 — Caption Caroselli Video/Reel &amp; QA Multilingua su Immagini</h4>
+                <ul style={noteUlStyle}>
+                  <li>🧩 <strong>Recupero Caption da Post Padre (Caroselli Video/Reel):</strong> I video/Reel multipli appartenenti allo stesso post vengono ora raggruppati in un&apos;unica scheda recuperando automaticamente la caption reale dal post padre su Meta Graph API (evitando falsi <em>Nessuna caption</em>).</li>
+                  <li>🌍 <strong>Controllo AI Multilingua (IT/EN) &amp; OCR Pulito:</strong> L&apos;AI verifica ortografia, grammatica, hashtag troncati e coerenza geografica/contenutistica anche su testi e grafiche in inglese, senza generare falsi avvisi per caption vuote e deduplicando il testo OCR identico tra i frame di un video.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🎬 v2.77.1 — Supporto Reel e Video Programmati in Meta Business Manager</h4>
                 <ul style={noteUlStyle}>
                   <li>🎬 <strong>Lettura Reel &amp; Video Schedulati:</strong> Il modulo <strong>🛡️ Controllo Post BM</strong> ora interroga anche l&apos;endpoint <code>/videos</code> (contenuti non ancora pubblicati/programmati in Business Suite), estraendo copertina in alta risoluzione e keyframe del video per permettere all&apos;AI di controllare sia la caption sia eventuali testi in sovrimpressione nei Reel.</li>
