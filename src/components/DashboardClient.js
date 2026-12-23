@@ -18,6 +18,7 @@ import CardModal from './CardModal';
 import SocialCalendar from './SocialCalendar';
 import InstagramFeedEditor from './InstagramFeedEditor';
 import EditorialPlanner from './EditorialPlanner';
+import MetaPostQaView from './MetaPostQaView';
 import ArchiveView from './ArchiveView';
 import WelcomeToast from './WelcomeToast';
 import RogerMascot from './RogerMascot';
@@ -60,7 +61,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
   }, [initialBoards, currentUser]);
 
   const [view, setView] = useState(visibleBoards.length > 0 ? 'kanban' : 'settings'); 
-  const [socialSubView, setSocialSubView] = useState('planner'); // 'planner' | 'ig-feed' | 'calendar'
+  const [socialSubView, setSocialSubView] = useState('planner'); // 'planner' | 'ig-feed' | 'calendar' | 'meta-qa'
   const [igFeedClientId, setIgFeedClientId] = useState('');
   const [selectedBoardId, setSelectedBoardId] = useState(visibleBoards.length > 0 ? visibleBoards[0].id : '');
   const [isHydrated, setIsHydrated] = useState(false);
@@ -69,6 +70,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
     if (v === 'social') {
       if (sub === 'ig-feed') return 'feed';
       if (sub === 'calendar') return 'calendario';
+      if (sub === 'meta-qa') return 'meta-qa';
       return 'ped';
     }
     const map = {
@@ -107,6 +109,11 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
     if (tool === 'calendario' || tool === 'social') {
       setView('social');
       setSocialSubView('calendar');
+      return true;
+    }
+    if (tool === 'meta-qa' || tool === 'controllo-bm') {
+      setView('social');
+      setSocialSubView('meta-qa');
       return true;
     }
     const reverseMap = {
@@ -517,7 +524,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
               <h1 className="text-gradient" style={{ margin: 0, fontSize: '1.3rem', textShadow: '0 0 20px rgba(161, 189, 207, 0.2)' }}><span style={{ color: 'var(--accent-primary)' }}>Gestion</span>Ale</h1>
             </div>
             <span style={{ background: 'transparent', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', boxShadow: '0 0 10px rgba(161, 189, 207, 0.4)', padding: '0.15rem 0.5rem', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-              v2.76.1
+              v2.77.0
             </span>
           </div>
 
@@ -1158,6 +1165,9 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('ig-feed'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'ig-feed' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'ig-feed' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'ig-feed' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
                   📸 Feed Instagram
                 </button>
+                <button onClick={() => { setIsMobileMenuOpen(false); setSocialSubView('meta-qa'); setView('social'); }} className={styles.navButton} style={{ background: view === 'social' && socialSubView === 'meta-qa' ? 'var(--accent-primary)' : 'transparent', color: view === 'social' && socialSubView === 'meta-qa' ? '#0f172a' : 'var(--text-primary)', fontWeight: view === 'social' && socialSubView === 'meta-qa' ? 'bold' : 'normal', padding: '0.65rem 0.8rem', fontSize: '0.9rem' }}>
+                  🛡️ Controllo Post BM
+                </button>
               </>
             )}
             
@@ -1310,9 +1320,27 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
                 >
                   📅 Calendario Multi-Cliente
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSocialSubView('meta-qa')}
+                  style={{
+                    padding: '0.45rem 1rem',
+                    borderRadius: '8px',
+                    border: socialSubView === 'meta-qa' ? '1px solid #6366f1' : '1px solid var(--border-color)',
+                    background: socialSubView === 'meta-qa' ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'var(--bg-glass)',
+                    color: socialSubView === 'meta-qa' ? '#ffffff' : 'var(--text-primary)',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🛡️ Controllo Post BM
+                </button>
               </div>
 
-              {socialSubView === 'planner' ? (
+              {socialSubView === 'meta-qa' ? (
+                <MetaPostQaView clients={agencyClients} />
+              ) : socialSubView === 'planner' ? (
                 <EditorialPlanner
                   key={`planner_${activeAgency}`}
                   clients={agencyClients}
@@ -1493,7 +1521,7 @@ export default function DashboardClient({ initialBoards: initialBoardsProp, init
             </div>
             
             <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem', opacity: 0.7 }}>
-              v2.76.1
+              v2.77.0
             </div>
           </div>
         </div>

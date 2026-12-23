@@ -150,6 +150,15 @@ export default function HelpModal({ onClose }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', paddingBottom: '2rem' }}>
 
               <div style={noteCardStyle}>
+                <h4 style={noteHeaderStyle}>🛡️ v2.77.0 — Controllo Post Schedulati Meta Business Manager (AI Testi + Immagini)</h4>
+                <ul style={noteUlStyle}>
+                  <li>🔌 <strong>Connessione diretta Meta Graph API:</strong> Nuovo sotto-tab <strong>🛡️ Controllo Post BM</strong> dentro <strong>Social</strong> per collegare il proprio <em>System User Token</em> di Meta Business Manager (o singoli Page Token) e caricare automaticamente tutti i post schedulati delle Pagine Facebook gestite (inclusi i cross-post FB+IG).</li>
+                  <li>🧠 <strong>Analisi AI Ortografica &amp; Visiva (OCR):</strong> Ogni post schedulato viene controllato da <strong>GPT-4o Vision</strong> sia nella <strong>caption</strong> sia nel <strong>testo presente dentro tutte le immagini/caroselli</strong>, rilevando refusi, errori grammaticali, date/giorni della settimana incoerenti rispetto alla data di pubblicazione e discrepanze tra grafica e testo.</li>
+                  <li>✨ <strong>Report a Semaforo &amp; Caption Pronta:</strong> Classificazione immediata (🔴 Critici, 🟡 Avvisi, 🟢 Tutto OK), anteprima zoomabile delle grafiche, testo OCR estratto, <strong>caption corretta pronta da copiare in 1 click</strong>, cache intelligente per evitare rianalisi inutili e tracciamento dei post corretti in Business Manager.</li>
+                </ul>
+              </div>
+
+              <div style={noteCardStyle}>
                 <h4 style={noteHeaderStyle}>🚀 v2.76.1 — Stato &quot;Pubblicato&quot; e &quot;Schedulato&quot; Uniformato su Tutte le Viste</h4>
                 <ul style={noteUlStyle}>
                   <li>🚀 <strong>Stato PUBBLICATO visibile ovunque:</strong> Aggiunti i badge e i pulsanti <code>🗓️ Schedulato</code> e <code>🚀 Pubblicato</code> anche nella <strong>Griglia Instagram interna</strong> (tile e pannello dettaglio) e nel <strong>Portale Cliente</strong> (con filtro dedicato <em>🚀 Pubblicati</em> e chiusura automatica dei post già online).</li>

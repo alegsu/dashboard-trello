@@ -597,3 +597,28 @@ model LwaOutreachEmail {
   @@index([lwaLeadId])
   @@index([toEmail])
 }
+
+model MetaPostAudit {
+  id            String    @id @default(cuid())
+  metaPostId    String    @unique
+  pageId        String
+  pageName      String
+  clientId      String?
+  scheduledTime DateTime?
+  message       String    @default("") @db.Text
+  imageUrls     String    @default("[]") @db.Text
+  permalinkUrl  String?   @db.Text
+  contentHash   String
+  status        String    @default("OK") // CRITICAL, WARNING, OK
+  score         Int       @default(100)
+  summary       String    @default("") @db.Text
+  issuesJson    String    @default("[]") @db.Text
+  correctedCopy String?   @db.Text
+  ocrTextsJson  String    @default("[]") @db.Text
+  resolved      Boolean   @default(false)
+  analyzedAt    DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([pageId])
+  @@index([status])
+}
